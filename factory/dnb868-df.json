@@ -1,0 +1,9 @@
+{
+	"name": "dnb868-df",
+	"location": "eastus2",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "78ceab83-4a51-45b4-8024-e9e216223823",
+		"tenantId": "562b8436-7319-4702-b54c-5657c6e7e188"
+	}
+}
