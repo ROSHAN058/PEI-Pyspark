@@ -1,26 +1,44 @@
+# Jupyter / Notebooks
 .ipynb_checkpoints
 */.ipynb_checkpoints/*
 **/.ipynb_checkpoints/*
+
+# IDEs / Editors / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Backup & temporary files
+*.bak
+*.orig
+*.tmp
+*.log
+
+# Databricks / Local agent & secrets
 .databricks/
+.databrickscfg
 .gemini/
+.env
+.env.*
+
+# Python / Virtualenvs / Packaging
 .venv/
 __pycache__/
 *.py[cod]
 dist/
 build/
 *.egg-info/
+
+# Testing / Linting / Coverage
 .pytest_cache/
 .ruff_cache/
-spark-warehouse/
-metastore_db/
-derby.log
-__pycache__/
-*.py[cod]
-dist/
-build/
-*.egg-info/
-.pytest_cache/
-.ruff_cache/
+.coverage
+htmlcov/
+
+# Local Spark / Hive artifacts
 spark-warehouse/
 metastore_db/
 derby.log
