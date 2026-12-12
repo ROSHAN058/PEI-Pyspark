@@ -1,0 +1,22 @@
+{
+  "environment": "prod",
+  "catalog": "pei_prod",
+  "schemas": {
+    "bronze": "bronze",
+    "silver": "silver",
+    "gold": "gold"
+  },
+  "storage": {
+    "source_base_path": "/Volumes/pei_prod/bronze/raw_landing",
+    "quarantine_base_path": "/Volumes/pei_prod/bronze/quarantine"
+  },
+  "transformations": {
+    "write_mode": "overwrite",
+    "table_format": "delta",
+    "broadcast_dimensions": true
+  },
+  "data_quality": {
+    "quarantine_enabled": true,
+    "fail_on_error": true
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "project_name": "pei_ecommerce_sales",
+  "environment": "dev",
+  "catalog": "pei_dev",
+  "schemas": {
+    "bronze": "bronze",
+    "silver": "silver",
+    "gold": "gold"
+  },
+  "storage": {
+    "source_base_path": "/Volumes/pei_dev/bronze/raw_landing",
+    "quarantine_base_path": "/Volumes/pei_dev/bronze/quarantine"
+  },
+  "sources": {
+    "orders": {
+      "file_name": "Orders.json",
+      "format": "json",
+      "options": {
+        "multiline": "true"
+      },
+      "column_mapping": {
+        "Row ID": "row_id",
+        "Order ID": "order_id",
+        "Order Date": "order_date",
+        "Ship Date": "ship_date",
+        "Ship Mode": "ship_mode",
+        "Customer ID": "customer_id",
+        "Product ID": "product_id",
+        "Quantity": "quantity",
+        "Price": "price",
+        "Discount": "discount",
+        "Profit": "profit"
+      }
+    },
+    "customers": {
+      "file_name": "Customer.xlsx",
+      "format": "excel",
+      "options": {
+        "header": "true",
+        "sheet_name": "Worksheet",
+        "excel_reader": "openpyxl"
+      },
+      "column_mapping": {
+        "Customer ID": "customer_id",
+        "Customer Name": "customer_name",
+        "email": "email",
+        "phone": "phone",
+        "address": "address",
+        "Segment": "segment",
+        "Country": "country",
+        "City": "city",
+        "State": "state",
+        "Postal Code": "postal_code",
+        "Region": "region"
+      }
+    },
+    "products": {
+      "file_name": "Products.csv",
+      "format": "csv",
+      "options": {
+        "header": "true",
+        "escape": "\"",
+        "quote": "\"",
+        "multiLine": "true"
+      },
+      "column_mapping": {
+        "Product ID": "product_id",
+        "Category": "category",
+        "Sub-Category": "sub_category",
+        "Product Name": "product_name",
+        "State": "state",
+        "Price per product": "price_per_product"
+      }
+    }
+  },
+  "tables": {
+    "bronze_orders": "raw_orders",
+    "bronze_customers": "raw_customers",
+    "bronze_products": "raw_products",
+    "silver_customers": "enriched_customers",
+    "silver_products": "enriched_products",
+    "silver_orders": "enriched_orders",
+    "gold_agg_profit": "agg_profit",
+    "gold_profit_by_year": "rpt_profit_by_year",
+    "gold_profit_by_year_category": "rpt_profit_by_year_category",
+    "gold_profit_by_customer": "rpt_profit_by_customer",
+    "gold_profit_by_customer_year": "rpt_profit_by_customer_year",
+    "quarantine_orders": "quarantine_orders",
+    "quarantine_customers": "quarantine_customers",
+    "quarantine_products": "quarantine_products"
+  },
+  "transformations": {
+    "date_format": "d/M/yyyy",
+    "profit_decimal_places": 2,
+    "unknown_placeholder": "Unknown",
+    "broadcast_dimensions": true,
+    "table_format": "delta",
+    "write_mode": "overwrite",
+    "use_catalog_namespace": true,
+    "liquid_clustering": {
+      "silver_orders": ["order_year", "category"],
+      "gold_agg_profit": ["order_year", "category", "customer_id"]
+    }
+  },
+  "data_quality": {
+    "quarantine_enabled": true,
+    "fail_on_error": false,
+    "min_row_count": 1,
+    "invalid_phone_tokens": ["#ERROR!", "ERROR", "N/A", "NULL", "NONE"]
+  }
+}

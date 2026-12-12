@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pei-ecommerce"
+version = "1.0.0"
+description = "Production-ready, JSON config-driven PySpark & Databricks Asset Bundle solution for E-commerce Sales Data Processing."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "openpyxl>=3.1.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pyspark>=3.5.0",
+    "pytest>=8.0.0",
+    "pyyaml>=6.0.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+pei-bronze = "pei_ecommerce.jobs.bronze_job:main"
+pei-silver = "pei_ecommerce.jobs.silver_job:main"
+pei-gold = "pei_ecommerce.jobs.gold_job:main"
+pei-sql-analytics = "pei_ecommerce.jobs.sql_analytics_job:main"
+pei-pipeline = "pei_ecommerce.jobs.pipeline_job:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pei_ecommerce"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"config" = "pei_ecommerce/configs"
+"sql" = "pei_ecommerce/sql"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+ignore = ["E501"]

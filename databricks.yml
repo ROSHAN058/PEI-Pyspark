@@ -1,0 +1,99 @@
+# Databricks Asset Bundle (DABs) configuration for PEI E-commerce Sales Pipeline.
+# Supports environment-driven deployments across dev, qa, and prod using a Python wheel (.whl)
+# and JSON configuration files under config/<env>.json.
+
+bundle:
+  name: pei-ecommerce-sales
+
+include:
+  - resources/*.yml
+
+artifacts:
+  python_artifact:
+    type: whl
+    build: uv build --wheel
+    path: .
+
+sync:
+  include:
+    - config/*.json
+    - sql/*.sql
+
+variables:
+  env:
+    description: "Target deployment environment (dev, qa, prod)"
+    default: dev
+  catalog:
+    description: "Unity Catalog target catalog name"
+    default: pei_dev
+  bronze_schema:
+    description: "Bronze (raw) schema name"
+    default: bronze
+  silver_schema:
+    description: "Silver (enriched) schema name"
+    default: silver
+  gold_schema:
+    description: "Gold (aggregated & reporting) schema name"
+    default: gold
+  source_volume_path:
+    description: "Unity Catalog Volume path holding Orders.json, Customer.xlsx, and Products.csv"
+    default: /Volumes/pei_dev/bronze/raw_landing
+  notification_email:
+    description: "Alert recipient email for job failures and SLA warnings"
+    default: roshan.mishra058@utlook.com
+  schedule_pause_status:
+    description: "Whether the scheduled job trigger is PAUSED or UNPAUSED"
+    default: PAUSED
+  performance_target:
+    description: "Serverless performance mode (STANDARD for cost-optimized batch ETL)"
+    default: STANDARD
+
+targets:
+  dev:
+    default: true
+    workspace:
+      # Replace with your QA Databricks workspace URL
+      host: https://dbc-3ec69243-d6b0.cloud.databricks.com/
+      # profile: qa-profile
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      # profile: dev-profile
+    variables:
+      env: dev
+      catalog: pei_dev
+      source_volume_path: /Volumes/pei_dev/bronze/raw_landing
+      notification_email: roshan.mishra058@utlook.com
+      schedule_pause_status: PAUSED
+      performance_target: STANDARD
+
+  qa:
+    mode: development
+    workspace:
+      # Replace with your QA Databricks workspace URL
+      host: https://dbc-3ec69243-d6b0.cloud.databricks.com/
+      # profile: qa-profile
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      env: qa
+      catalog: pei_qa
+      source_volume_path: /Volumes/pei_qa/bronze/raw_landing
+      notification_email: roshan.mishra058@utlook.com
+      schedule_pause_status: PAUSED
+      performance_target: STANDARD
+
+  prod:
+    mode: production
+    workspace:
+      # Replace with your PROD Databricks workspace URL
+      host: https://dbc-3ec69243-d6b0.cloud.databricks.com
+      # profile: prod-profile
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    # Uncomment and configure your production Service Principal before prod deployment:
+    # run_as:
+    #   service_principal_name: "sp-pei-ecommerce-prod"
+    variables:
+      env: prod
+      catalog: pei_prod
+      source_volume_path: /Volumes/pei_prod/bronze/raw_landing
+      notification_email: roshan.mishra058@utlook.com
+      schedule_pause_status: UNPAUSED
+      performance_target: STANDARD

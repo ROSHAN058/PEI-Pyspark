@@ -1,0 +1,33 @@
+# Unity Catalog schemas and managed volumes per target environment (dev / qa / prod).
+
+resources:
+  schemas:
+    bronze_schema:
+      catalog_name: ${var.catalog}
+      name: ${var.bronze_schema}
+      comment: "Bronze raw landing tables for PEI E-commerce (${var.env})"
+
+    silver_schema:
+      catalog_name: ${var.catalog}
+      name: ${var.silver_schema}
+      comment: "Silver cleansed & enriched tables for PEI E-commerce (${var.env})"
+
+    gold_schema:
+      catalog_name: ${var.catalog}
+      name: ${var.gold_schema}
+      comment: "Gold aggregated profit & SQL reporting tables for PEI E-commerce (${var.env})"
+
+  volumes:
+    raw_landing_volume:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.bronze_schema.name}
+      name: raw_landing
+      volume_type: MANAGED
+      comment: "Managed UC Volume for Orders.json, Customer.xlsx, and Products.csv (${var.env})"
+
+    quarantine_volume:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.bronze_schema.name}
+      name: quarantine
+      volume_type: MANAGED
+      comment: "Managed UC Volume for quarantined data quality artifacts (${var.env})"
