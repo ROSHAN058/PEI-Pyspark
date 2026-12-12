@@ -55,7 +55,7 @@ targets:
       # Replace with your QA Databricks workspace URL
       host: https://dbc-3ec69243-d6b0.cloud.databricks.com/
       # profile: qa-profile
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
       # profile: dev-profile
     variables:
       env: dev
@@ -71,7 +71,7 @@ targets:
       # Replace with your QA Databricks workspace URL
       host: https://dbc-3ec69243-d6b0.cloud.databricks.com/
       # profile: qa-profile
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
     variables:
       env: qa
       catalog: pei_qa
@@ -86,7 +86,7 @@ targets:
       # Replace with your PROD Databricks workspace URL
       host: https://dbc-3ec69243-d6b0.cloud.databricks.com
       # profile: prod-profile
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
     # Uncomment and configure your production Service Principal before prod deployment:
     # run_as:
     #   service_principal_name: "sp-pei-ecommerce-prod"
