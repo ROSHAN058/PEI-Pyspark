@@ -2,56 +2,21 @@ import os
 from pathlib import Path
 from pyspark.sql import SparkSession,DataFrame
 from pyspark.sql.types import StringType, StructField, StructType
-
+import json
 from pei_ecommerce.common import logging_utils
-from pei_ecommerce.common.config import PipelineConfig
 from pei_ecommerce.common.exceptions import IngestionError, TransformationError
 
 logger = logging_utils.get_logger(__name__)
 
-RAW_ORDERS_SOURCE_SCHEMA = StructType(
-    [
-        StructField("Row ID", StringType(), True),
-        StructField("Order ID", StringType(), True),
-        StructField("Order Date", StringType(), True),
-        StructField("Ship Date", StringType(), True),
-        StructField("Ship Mode", StringType(), True),
-        StructField("Customer ID", StringType(), True),
-        StructField("Product ID", StringType(), True),
-        StructField("Quantity", StringType(), True),
-        StructField("Price", StringType(), True),
-        StructField("Discount", StringType(), True),
-        StructField("Profit", StringType(), True),
-    ]
-)
-
-RAW_CUSTOMERS_SOURCE_SCHEMA = StructType(
-    [
-        StructField("Customer ID", StringType(), True),
-        StructField("Customer Name", StringType(), True),
-        StructField("email", StringType(), True),
-        StructField("phone", StringType(), True),
-        StructField("address", StringType(), True),
-        StructField("Segment", StringType(), True),
-        StructField("Country", StringType(), True),
-        StructField("City", StringType(), True),
-        StructField("State", StringType(), True),
-        StructField("Postal Code", StringType(), True),
-        StructField("Region", StringType(), True),
-    ]
-)
-
-RAW_PRODUCTS_SOURCE_SCHEMA = StructType(
-    [
-        StructField("Product ID", StringType(), True),
-        StructField("Category", StringType(), True),
-        StructField("Sub-Category", StringType(), True),
-        StructField("Product Name", StringType(), True),
-        StructField("State", StringType(), True),
-        StructField("Price per product", StringType(), True),
-    ]
-)        
-
+def load_config(env):
+    """Load config based on environment"""
+    # Get the bundle root directory
+    bundle_root = Path(__file__).parent.parent.parent
+    config_path = bundle_root / "config" / f"{env}.json"
+    
+    with open(config_path, 'r') as f:
+        return json.load(f)
+    
 def get_spark_session(
     app_name: str = "pei_ecommerce_sales",
     profile: str | None = None,
@@ -113,10 +78,10 @@ def get_spark_session(
     print("Spark version:", spark.version)
     return spark
 
-def ensure_schemas(spark: SparkSession, config: PipelineConfig) -> None:
+def ensure_schemas(spark: SparkSession, config: dict) -> None:
     """Create Bronze, Silver, and Gold schemas idempotently."""
     for layer in ("bronze", "silver", "gold"):
-        namespace = config.schema_namespace(layer)
+        namespace = config["schema_namespaces"].get(layer)
         logger.info("Ensuring schema exists: %s", namespace)
         spark.sql(f"CREATE SCHEMA IF NOT EXISTS {namespace}")
 
