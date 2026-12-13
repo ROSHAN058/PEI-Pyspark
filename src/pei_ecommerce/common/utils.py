@@ -67,6 +67,7 @@ def get_spark_session(
       3. Local Databricks Connect via DatabricksSession (serverless or classic cluster_id).
       4. Local PySpark fallback when databricks-connect is not installed or disabled.
     """
+    excel_jar = str(Path("./libs/dev.mauch_spark-excel_2.13-4.2.0_0.34.1-prerelease37.jar").resolve())
     active = SparkSession.getActiveSession()
     if active is not None:
         return active
@@ -74,7 +75,7 @@ def get_spark_session(
     # Running inside Databricks (Serverless or Classic runtime)
     if os.environ.get("DATABRICKS_RUNTIME_VERSION"):
         logger.info("Detected Databricks runtime; using native SparkSession.")
-        return SparkSession.builder.getOrCreate()
+        return SparkSession.builder.config("spark.jars", excel_jar).getOrCreate()
 
     # Running locally with Databricks Connect
     if use_databricks_connect:
@@ -93,13 +94,13 @@ def get_spark_session(
                 logger.info("Connecting via Databricks Connect (serverless=True)")
                 builder = builder.serverless(True)
 
-            return builder.getOrCreate()
+            return builder.config("spark.jars", excel_jar).getOrCreate()
         except ImportError:
             logger.warning("databricks-connect not installed; falling back to local SparkSession.")
 
     # Local PySpark fallback (e.g. offline unit tests or local runs with libs/*.jar)
     logger.info("Creating local SparkSession (app_name=%s)", app_name)
-    excel_jar = str(Path("./libs/dev.mauch_spark-excel_2.13-4.2.0_0.34.1-prerelease37.jar").resolve())
+    
     spark = (
         SparkSession.builder
         .appName("PEI_Ecommerce_Sales")
