@@ -5,9 +5,9 @@ from __future__ import annotations
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from pei_ecommerce.config import PipelineConfig
+from pei_ecommerce.common.config import PipelineConfig
 from pei_ecommerce.io import ensure_schemas, read_table, write_table
-from pei_ecommerce.logging_utils import get_logger
+from pei_ecommerce.common.logging_utils import get_logger
 
 logger = get_logger(__name__)
 

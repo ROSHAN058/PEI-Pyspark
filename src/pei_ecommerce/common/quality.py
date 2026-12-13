@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 
-from pei_ecommerce.config import DataQualityConfig
-from pei_ecommerce.exceptions import DataQualityError
-from pei_ecommerce.logging_utils import get_logger
+from pei_ecommerce.common.config import DataQualityConfig
+from pei_ecommerce.common.exceptions import DataQualityError
+from pei_ecommerce.common.logging_utils import get_logger
 
 logger = get_logger(__name__)
 

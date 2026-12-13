@@ -14,7 +14,7 @@ from pyspark.sql import DataFrame, SparkSession
 
 from pei_ecommerce.config import PipelineConfig
 from pei_ecommerce.io import ensure_schemas, write_table
-from pei_ecommerce.logging_utils import get_logger
+from pei_ecommerce.common.logging_utlis import get_logger
 
 logger = get_logger(__name__)
 

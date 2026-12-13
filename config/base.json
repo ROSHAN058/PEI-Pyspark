@@ -1,15 +1,9 @@
 {
   "project_name": "pei_ecommerce_sales",
-  "environment": "dev",
-  "catalog": "pei_dev",
   "schemas": {
     "bronze": "bronze",
     "silver": "silver",
     "gold": "gold"
-  },
-  "storage": {
-    "source_base_path": "/Volumes/pei_dev/bronze/raw_landing",
-    "quarantine_base_path": "/Volumes/pei_dev/bronze/quarantine"
   },
   "sources": {
     "orders": {
@@ -90,12 +84,10 @@
     "quarantine_products": "quarantine_products"
   },
   "transformations": {
-    "date_format": "d/M/yyyy",
+    "date_format": "yyyy-MM-dd",
     "profit_decimal_places": 2,
-    "unknown_placeholder": "Unknown",
-    "broadcast_dimensions": true,
     "table_format": "delta",
-    "write_mode": "overwrite",
+    "write_mode": "append",
     "use_catalog_namespace": true,
     "liquid_clustering": {
       "silver_orders": ["order_year", "category"],

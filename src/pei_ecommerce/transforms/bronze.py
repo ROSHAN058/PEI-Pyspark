@@ -6,11 +6,11 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import StructType
 
-from pei_ecommerce.config import PipelineConfig, SourceDatasetConfig
-from pei_ecommerce.exceptions import IngestionError
-from pei_ecommerce.io import ensure_schemas, read_source_dataset, write_table
-from pei_ecommerce.logging_utils import get_logger
-from pei_ecommerce.schemas import (
+from pei_ecommerce.common.config import PipelineConfig, SourceDatasetConfig
+from pei_ecommerce.common.exceptions import IngestionError
+from pei_ecommerce.common.utils import ensure_schemas,rawDataReader,read_table, write_table
+from pei_ecommerce.common.logging_utils import get_logger
+from pei_ecommerce.common.utils import (
     RAW_CUSTOMERS_SOURCE_SCHEMA,
     RAW_ORDERS_SOURCE_SCHEMA,
     RAW_PRODUCTS_SOURCE_SCHEMA,
@@ -65,7 +65,7 @@ def ingest_raw_dataset(
 
     # Excel reader builds DataFrame directly with header names; JSON/CSV use explicit schema
     read_schema = None if source_cfg.format == "excel" else schema
-    df_raw = read_source_dataset(spark, source_cfg, source_path, schema=read_schema)
+    df_raw = rawDataReader(spark, source_cfg, source_path, schema=read_schema)
     df_mapped = apply_column_mapping(df_raw, source_cfg, dataset_key)
     df_bronze = attach_bronze_metadata(df_mapped, source_path, config.environment)
 
