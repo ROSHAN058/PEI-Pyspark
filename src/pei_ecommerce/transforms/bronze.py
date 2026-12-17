@@ -9,7 +9,7 @@ from pyspark.sql import functions as F
 
 from pei_ecommerce.common.exceptions import IngestionError
 from pei_ecommerce.common.logging_utils import get_logger
-from pei_ecommerce.common.utils import rawDataReader, write_table
+from pei_ecommerce.common.utils import count_rows, rawDataReader, write_table
 
 logger = get_logger(__name__)
 
@@ -75,5 +75,6 @@ def ingest_raw_dataset(
     df_bronze = attach_bronze_metadata(df_mapped, source_path, env)
 
     write_table(df_bronze, target_table, mode=write_mode, enable_cdf=enable_cdf)
+    logger.info("Count of rows in '%s': %d", target_table, count_rows(spark, target_table))
     logger.info("Ingested Bronze dataset '%s' -> %s", dataset_key, target_table)
     return df_bronze

@@ -169,3 +169,10 @@ def read_table(spark: SparkSession, full_table_name: str) -> DataFrame:
         return spark.table(full_table_name)
     except Exception as exc:
         raise TransformationError(f"Failed to read table '{full_table_name}': {exc}") from exc
+
+def count_rows(spark: SparkSession, full_table_name: str) -> int:
+    """Count the number of rows in a DataFrame."""
+    try:
+        return spark.sql(f"select count(1) from {full_table_name}").collect()[0][0]
+    except Exception as exc:
+        raise TransformationError(f"Failed to count rows in DataFrame: {exc}") from exc

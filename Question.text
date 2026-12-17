@@ -4,7 +4,11 @@ Lead Data Engineer Task
 
 Scenario: E-commerce Sales Data Processing with Databricks
 
-You've been assigned to design and implement a data processing system using Databricks for an e-commerce platform. This platform generates a lot of sales data, including details about orders, products, customers, and transactions. Your goal is to use Databricks to create a scalable, efficient, and reliable data engineering solution. This solution should process and analyze the data to provide valuable insights for business stakeholders.
+You've been assigned to design and implement a data processing system using Databricks for an e-commerce platform. 
+This platform generates a lot of sales data, including details about orders, products, customers, and transactions. 
+Your goal is to use Databricks to create a scalable, efficient, 
+and reliable data engineering solution.
+ This solution should process and analyze the data to provide valuable insights for business stakeholders.
 
  
 
@@ -18,9 +22,12 @@ https://drive.google.com/drive/folders/1eWxfGcFwJJKAK0Nj4zZeCVx6gagPEEVc?usp=sha
 
 Data Transformation and Processing:
 
-Your task is to process the raw sales data using Databricks notebooks and PySpark. You need to clean up the data and transform it into structured formats suitable for analysis. Specifically, you should create a master table and perform aggregations based on the requirements provided.
+Your task is to process the raw sales data using Databricks notebooks and PySpark. 
+You need to clean up the data and transform it into structured formats suitable for analysis. 
+Specifically, you should create a master table and perform aggregations based on the requirements provided.
 
-Note: Write appropriate Test Cases (Unit Tests) to ensure the correctness for the given scenarios. Use PySpark (not SQL) for this task.   
+Note: Write appropriate Test Cases (Unit Tests) to ensure the correctness for the given scenarios. 
+Use PySpark (not SQL) for this task.   
 
 Task
 

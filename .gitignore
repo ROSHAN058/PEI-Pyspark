@@ -26,6 +26,7 @@ Thumbs.db
 
 # Python / Virtualenvs / Packaging
 .venv/
+.venv-local/
 __pycache__/
 *.py[cod]
 dist/
