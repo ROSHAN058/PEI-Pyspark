@@ -8,11 +8,11 @@ from pei_ecommerce.common.exceptions import IngestionError, TransformationError
 
 logger = logging_utils.get_logger(__name__)
 
-def load_config(env):
+def load_config():
     """Load config based on environment"""
     # Get the bundle root directory
     bundle_root = Path(__file__).parent.parent.parent
-    config_path = bundle_root / "config" / f"{env}.json"
+    config_path = bundle_root /"pei_ecommerce"/ "config" / f"pei_config.json"
     
     with open(config_path, 'r') as f:
         return json.load(f)
@@ -40,7 +40,7 @@ def get_spark_session(
     # Running inside Databricks (Serverless or Classic runtime)
     if os.environ.get("DATABRICKS_RUNTIME_VERSION"):
         logger.info("Detected Databricks runtime; using native SparkSession.")
-        return SparkSession.builder.config("spark.jars", excel_jar).getOrCreate()
+        return SparkSession.builder.getOrCreate()
 
     # Running locally with Databricks Connect
     if use_databricks_connect:
@@ -59,7 +59,7 @@ def get_spark_session(
                 logger.info("Connecting via Databricks Connect (serverless=True)")
                 builder = builder.serverless(True)
 
-            return builder.config("spark.jars", excel_jar).getOrCreate()
+            return builder.getOrCreate()
         except ImportError:
             logger.warning("databricks-connect not installed; falling back to local SparkSession.")
 
@@ -69,8 +69,6 @@ def get_spark_session(
     spark = (
         SparkSession.builder
         .appName("PEI_Ecommerce_Sales")
-        .config("spark.driver.bindAddress", "127.0.0.1")
-        .config("spark.driver.host", "127.0.0.1")
         .config("spark.jars", excel_jar)
         .getOrCreate()
     )
@@ -78,13 +76,30 @@ def get_spark_session(
     print("Spark version:", spark.version)
     return spark
 
-def ensure_schemas(spark: SparkSession, config: dict) -> None:
-    """Create Bronze, Silver, and Gold schemas idempotently."""
-    for layer in ("bronze", "silver", "gold"):
-        namespace = config["schema_namespaces"].get(layer)
-        logger.info("Ensuring schema exists: %s", namespace)
-        spark.sql(f"CREATE SCHEMA IF NOT EXISTS {namespace}")
 
+
+def _normalize_excel_options(
+    spark: SparkSession,
+    options: dict[str, str],
+) -> dict[str, str]:
+    """Normalize Excel reader options between Databricks native Excel (`headerRows`) and spark-excel (`header`)."""
+    opts = dict(options)
+    is_databricks = bool(os.environ.get("DATABRICKS_RUNTIME_VERSION")) or (
+        type(spark).__module__.startswith("pyspark.sql.connect")
+    )
+
+    if is_databricks:
+        # Databricks native Excel reader (DBR 17.1+ / Serverless) requires `headerRows`, not `header`
+        header_val = opts.pop("header", None)
+        if "headerRows" not in opts and str(header_val).lower() == "true":
+            opts["headerRows"] = "1"
+    else:
+        # Local dev.mauch spark-excel JAR expects `header=true`, not `headerRows`
+        header_rows = opts.pop("headerRows", None)
+        if "header" not in opts and header_rows is not None:
+            opts["header"] = "true" if int(header_rows) > 0 else "false"
+
+    return opts
 
 
 def rawDataReader(
@@ -94,9 +109,14 @@ def rawDataReader(
     options: dict[str, str] | None = None,
 ) -> DataFrame:
     try:
-        df = spark.read.format(format)\
-        .option(*options) \
-        .load(path)
+        opts = dict(options) if options else {}
+        if format.lower() == "excel":
+            opts = _normalize_excel_options(spark, opts)
+
+        reader = spark.read.format(format)
+        if opts:
+            reader = reader.options(**opts)
+        df = reader.load(path)
     except Exception as exc:
         raise IngestionError(f"Failed to read dataset from '{path}': {exc}") from exc
     return df
@@ -107,14 +127,12 @@ def write_table(
     full_table_name: str,
     mode: str,
 ) -> None:
-    """Write a DataFrame to a managed Delta or Parquet table with optional Liquid Clustering."""
-   
+    """Write a DataFrame to a managed Delta table."""
     logger.info(
-        "Writing table %s (format=%s, mode=%s, cluster_by=%s)",
+        "Writing table %s (format=%s, mode=%s)",
         full_table_name,
-        'delta',
+        "delta",
         mode,
-        
     )
     try:
         writer = df.write.format('delta').mode(mode)

@@ -1,8 +1,0 @@
-{
-  "environment": "prod",
-  "catalog": "pei_prod",
-  "storage": {
-    "source_base_path": "/Volumes/pei_prod/bronze/raw_landing",
-    "quarantine_base_path": "/Volumes/pei_prod/bronze/quarantine"
-  }
-}

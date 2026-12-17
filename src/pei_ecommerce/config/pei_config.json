@@ -1,11 +1,21 @@
 {
   "project_name": "pei_ecommerce_sales",
+  "catalog": {
+    "dev": "pei_dev",
+    "qa": "pei_qa",
+    "prod": "pei_prod"
+  },
   "schemas": {
     "bronze": "bronze",
     "silver": "silver",
     "gold": "gold"
   },
-  "sources": {
+  "source_landing_path": {
+    "dev": "/Volumes/pei_dev/bronze/raw_landing",
+    "qa": "/Volumes/pei_qa/bronze/raw_landing",
+    "prod": "/Volumes/pei_prod/bronze/raw_landing"
+  },
+  "file_sources": {
     "orders": {
       "file_name": "Orders.json",
       "format": "json",
@@ -30,9 +40,7 @@
       "file_name": "Customer.xlsx",
       "format": "excel",
       "options": {
-        "header": "true",
-        "sheet_name": "Worksheet",
-        "excel_reader": "openpyxl"
+        "headerRows": "1"
       },
       "column_mapping": {
         "Customer ID": "customer_id",
@@ -90,14 +98,27 @@
     "write_mode": "append",
     "use_catalog_namespace": true,
     "liquid_clustering": {
-      "silver_orders": ["order_year", "category"],
-      "gold_agg_profit": ["order_year", "category", "customer_id"]
+      "silver_orders": [
+        "order_year",
+        "category"
+      ],
+      "gold_agg_profit": [
+        "order_year",
+        "category",
+        "customer_id"
+      ]
     }
   },
   "data_quality": {
     "quarantine_enabled": true,
     "fail_on_error": false,
     "min_row_count": 1,
-    "invalid_phone_tokens": ["#ERROR!", "ERROR", "N/A", "NULL", "NONE"]
+    "invalid_phone_tokens": [
+      "#ERROR!",
+      "ERROR",
+      "N/A",
+      "NULL",
+      "NONE"
+    ]
   }
 }

@@ -32,7 +32,6 @@ pei-pipeline = "pei_ecommerce.jobs.pipeline_job:main"
 packages = ["src/pei_ecommerce"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"config" = "pei_ecommerce/configs"
 "sql" = "pei_ecommerce/sql"
 
 [tool.pytest.ini_options]

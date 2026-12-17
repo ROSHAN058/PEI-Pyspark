@@ -16,7 +16,6 @@ artifacts:
 
 sync:
   include:
-    - config/*.json
     - sql/*.sql
 
 variables:
@@ -26,18 +25,7 @@ variables:
   catalog:
     description: "Unity Catalog target catalog name"
     default: pei_dev
-  bronze_schema:
-    description: "Bronze (raw) schema name"
-    default: bronze
-  silver_schema:
-    description: "Silver (enriched) schema name"
-    default: silver
-  gold_schema:
-    description: "Gold (aggregated & reporting) schema name"
-    default: gold
-  source_volume_path:
-    description: "Unity Catalog Volume path holding Orders.json, Customer.xlsx, and Products.csv"
-    default: /Volumes/pei_dev/bronze/raw_landing
+
   notification_email:
     description: "Alert recipient email for job failures and SLA warnings"
     default: roshan.mishra058@utlook.com
@@ -45,8 +33,8 @@ variables:
     description: "Whether the scheduled job trigger is PAUSED or UNPAUSED"
     default: PAUSED
   performance_target:
-    description: "Serverless performance mode (STANDARD for cost-optimized batch ETL)"
-    default: STANDARD
+    description: "Serverless performance mode (PERFORMANCE_OPTIMIZED for immediate warm-pool startup without queuing)"
+    default: PERFORMANCE_OPTIMIZED
 
 targets:
   dev:
@@ -59,11 +47,9 @@ targets:
       # profile: dev-profile
     variables:
       env: dev
-      catalog: pei_dev
-      source_volume_path: /Volumes/pei_dev/bronze/raw_landing
       notification_email: roshan.mishra058@utlook.com
       schedule_pause_status: PAUSED
-      performance_target: STANDARD
+      performance_target: PERFORMANCE_OPTIMIZED
 
   qa:
     mode: development
@@ -74,11 +60,9 @@ targets:
       root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
     variables:
       env: qa
-      catalog: pei_qa
-      source_volume_path: /Volumes/pei_qa/bronze/raw_landing
       notification_email: roshan.mishra058@utlook.com
       schedule_pause_status: PAUSED
-      performance_target: STANDARD
+      performance_target: PERFORMANCE_OPTIMIZED
 
   prod:
     mode: production
@@ -92,8 +76,6 @@ targets:
     #   service_principal_name: "sp-pei-ecommerce-prod"
     variables:
       env: prod
-      catalog: pei_prod
-      source_volume_path: /Volumes/pei_prod/bronze/raw_landing
       notification_email: roshan.mishra058@utlook.com
       schedule_pause_status: UNPAUSED
-      performance_target: STANDARD
+      performance_target: PERFORMANCE_OPTIMIZED
