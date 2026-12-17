@@ -96,6 +96,7 @@
     "profit_decimal_places": 2,
     "table_format": "delta",
     "write_mode": "append",
+    "enable_bronze_cdf": true,
     "use_catalog_namespace": true,
     "liquid_clustering": {
       "silver_orders": [

@@ -48,6 +48,7 @@ def ingest_raw_dataset(
     target_table: str,
     env: str,
     write_mode: str = "append",
+    enable_cdf: bool = True,
 ) -> DataFrame:
     """Read a single raw dataset defined in `file_sources`, map columns, and write Bronze table."""
     file_name = source_cfg["file_name"]
@@ -73,6 +74,6 @@ def ingest_raw_dataset(
     df_mapped = apply_column_mapping(df_raw, column_mapping, dataset_key)
     df_bronze = attach_bronze_metadata(df_mapped, source_path, env)
 
-    write_table(df_bronze, target_table, mode=write_mode)
+    write_table(df_bronze, target_table, mode=write_mode, enable_cdf=enable_cdf)
     logger.info("Ingested Bronze dataset '%s' -> %s", dataset_key, target_table)
     return df_bronze

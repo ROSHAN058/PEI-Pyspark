@@ -126,16 +126,34 @@ def write_table(
     df: DataFrame,
     full_table_name: str,
     mode: str,
+    enable_cdf: bool = False,
 ) -> None:
-    """Write a DataFrame to a managed Delta table."""
+    """Write a DataFrame to a managed Delta table, optionally enabling Change Data Feed (CDF)."""
     logger.info(
-        "Writing table %s (format=%s, mode=%s)",
+        "Writing table %s (format=%s, mode=%s, enable_cdf=%s)",
         full_table_name,
         "delta",
         mode,
+        enable_cdf,
     )
     try:
-        writer = df.write.format('delta').mode(mode)
+        if enable_cdf:
+            spark = df.sparkSession
+            if not spark.catalog.tableExists(full_table_name):
+                (
+                    df.writeTo(full_table_name)
+                    .using("delta")
+                    .tableProperty("delta.enableChangeDataFeed", "true")
+                    .create()
+                )
+                return
+
+            spark.sql(
+                f"ALTER TABLE {full_table_name} "
+                "SET TBLPROPERTIES (delta.enableChangeDataFeed = true)"
+            )
+
+        writer = df.write.format("delta").mode(mode)
         if mode == "overwrite":
             writer = writer.option("overwriteSchema", "true")
 

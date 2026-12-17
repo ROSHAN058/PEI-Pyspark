@@ -20,6 +20,7 @@ class ConfigParser:
         self.source_landing_path = self.config["source_landing_path"][self.env ]
         self.source_config = self.config["file_sources"][self.dataset_key]
         self.write_mode = self.config.get("transformations", {}).get("write_mode", "append")
+        self.enable_cdf = self.config.get("transformations", {}).get("enable_bronze_cdf", True)
         self.target_raw_bronze_table = f"{self.catalog}.{self.schemas}.{self.config['tables'].get(f'{self.layer}_{self.dataset_key}', f'raw_{self.dataset_key}')}"
         logger.info(f"SparkSession initialized for environment: {self.env}")
         logger.info(f"Environment configuration loaded: {self.dataset_key}")
@@ -37,6 +38,7 @@ class ConfigParser:
             target_table=self.target_raw_bronze_table,
             env=self.env,
             write_mode=self.write_mode,
+            enable_cdf=self.enable_cdf,
         )
 
 def main() -> None:

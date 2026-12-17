@@ -13,9 +13,8 @@ resources:
       # Note: Parallel tasks within a single run execute concurrently regardless of max_concurrent_runs;
       # max_concurrent_runs: 1 prevents overlapping job runs from writing to the same tables.
       performance_target: ${var.performance_target}
-      queue:
-        enabled: true
-      max_concurrent_runs: 5
+
+
       timeout_seconds: 3600
 
       tags:
