@@ -14,7 +14,7 @@ resources:
       # max_concurrent_runs: 1 prevents overlapping job runs from writing to the same tables.
       performance_target: ${var.performance_target}
       queue:
-        enabled: false
+        enabled: true
       max_concurrent_runs: 5
       timeout_seconds: 3600
 
@@ -54,47 +54,24 @@ resources:
               
 
       tasks:
-        - task_key: ingest_bronze_raw_orders
-          description: "Task 1a (parallel): Ingest raw Orders.json into Bronze."
-          environment_key: pei_wheel_env
-          max_retries: 2
-          min_retry_interval_millis: 60000
-          retry_on_timeout: true
-          python_wheel_task:
-            package_name: pei_ecommerce
-            entry_point: pei-bronze
-            named_parameters:
-              env: "{{job.parameters.env}}"
-              layer: bronze
-              source_file_name: orders
-
-        - task_key: ingest_bronze_raw_customers
-          description: "Task 1b (parallel): Ingest raw Customer.xlsx into Bronze."
-          environment_key: pei_wheel_env
-          max_retries: 2
-          min_retry_interval_millis: 60000
-          retry_on_timeout: true
-          python_wheel_task:
-            package_name: pei_ecommerce
-            entry_point: pei-bronze
-            named_parameters:
-              env: "{{job.parameters.env}}"
-              layer: bronze
-              source_file_name: customers
-
-        - task_key: ingest_bronze_raw_products
-          description: "Task 1c (parallel): Ingest raw Products.csv into Bronze."
-          environment_key: pei_wheel_env
-          max_retries: 2
-          min_retry_interval_millis: 60000
-          retry_on_timeout: true
-          python_wheel_task:
-            package_name: pei_ecommerce
-            entry_point: pei-bronze
-            named_parameters:
-              env: "{{job.parameters.env}}"
-              layer: bronze
-              source_file_name: products
+        - task_key: ingest_bronze_raw
+          description: "Task 1: Ingest raw Orders, Customers, and Products into Bronze in parallel."
+          for_each_task:
+            inputs: '["orders", "customers", "products"]'
+            concurrency: 3
+            task:
+              task_key: ingest_bronze_dataset
+              environment_key: pei_wheel_env
+              max_retries: 2
+              min_retry_interval_millis: 60000
+              retry_on_timeout: true
+              python_wheel_task:
+                package_name: pei_ecommerce
+                entry_point: pei-bronze
+                named_parameters:
+                  env: "{{job.parameters.env}}"
+                  layer: bronze
+                  source_file_name: "{{input}}"
 
         # - task_key: transform_silver_customers
         #   description: "Task 2a: Clean, standardize, and deduplicate customers into Silver."
