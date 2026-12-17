@@ -1,5 +1,4 @@
 
-from collections.abc import Sequence
 import sys
 from pei_ecommerce.common.TaskParmsParser import TaskParmsParser
 from pei_ecommerce.common.exceptions import ConfigError
