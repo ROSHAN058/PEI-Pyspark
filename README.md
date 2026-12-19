@@ -1,6 +1,21 @@
 # PEI E-commerce Sales Data Processing (PySpark + JSON Config + Databricks Asset Bundles)
 
-A production-ready, **JSON config-driven**, **Python wheel (`.whl`)**, and **Databricks Asset Bundle (DABs)** medallion pipeline (`dev`, `qa`, `prod`) built with pure PySpark transformations, Delta Lake Change Data Feed (CDF), single-pass Data Quality gates, and parameterized SQL analytics.
+A production-ready, **JSON config-driven**, **Python wheel (`.whl`)**, and **Databricks Asset Bundle (DABs)** medallion pipeline (`dev`, `qa`, `prod`) solving the **Lead Data Engineer Task** defined in [Question.text](Question.text).
+
+---
+
+## Problem Statement & Requirement Mapping (`Question.text`)
+
+**Scenario:** Build a scalable, reliable Databricks + PySpark data processing pipeline for an e-commerce platform using `Orders.json`, `Customer.xlsx`, and `Products.csv` ([Source Datasets](https://drive.google.com/drive/folders/1eWxfGcFwJJKAK0Nj4zZeCVx6gagPEEVc?usp=sharing)).
+
+| # | Requirement (`Question.text`) | Engine | Implementation | Output Table(s) | Unit Tests |
+| :-: | --- | --- | --- | --- | --- |
+| **1** | Create raw tables for each source dataset | Pure PySpark | `transforms/bronze.py` (`pei-bronze`) | `bronze.raw_customers`, `bronze.raw_orders`, `bronze.raw_products` | `tests/test_bronze.py` |
+| **2** | Create enriched tables for customers and products | Pure PySpark | `transforms/silver.py` (`pei-silver`) | `silver.enriched_customers`, `silver.enriched_products` | `tests/test_silver.py` |
+| **3** | Create enriched order information table (profit rounded to 2 decimals, customer name & country, product category & sub-category) | Pure PySpark | `transforms/silver.py` (`build_order_information`) | `silver.order_information` | `tests/test_silver.py` |
+| **4** | Create aggregate table showing profit by Year, Product Category, Product Sub-Category, and Customer | Pure PySpark | `transforms/gold.py` (`pei-gold`) | `gold.agg_profit` | `tests/test_gold.py` |
+| **5** | Using SQL, output: Profit by Year, Profit by Year + Category, Profit by Customer, Profit by Customer + Year | Spark SQL | `transforms/sql_reports.py` (`pei-sql-analytics`) + `pei_config.json` | `gold_profit_by_year`, `gold_profit_by_year_category`, `gold_profit_by_customer`, `gold_profit_by_customer_year` | `tests/test_sql_analytics.py` |
+| **6** | Data quality, error handling, performance, and unit testing | PySpark + `unittest` | `common/quality.py`, `common/exceptions.py`, broadcast joins, Delta CDF | Single-pass DQ gates + 14 unit tests | `tests/test_*.py` |
 
 ---
 
@@ -111,6 +126,7 @@ Unified runner `run_silver(...)` dispatches dynamically by `--source_name` (`cus
 
 ```text
 PEI-Pyspark/
+├── Question.text                            # Lead Data Engineer problem statement & requirements
 ├── .github/workflows/
 │   └── ci-cd.yml                            # GitHub Actions: PySpark unit tests + DABs deploy (dev/qa/prod)
 ├── databricks.yml                           # DABs bundle config (uv wheel build + dev/qa/prod targets)
