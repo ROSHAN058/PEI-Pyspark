@@ -25,7 +25,7 @@ variables:
 
   notification_email:
     description: "Alert recipient email for job failures and SLA warnings"
-    default: roshan.mishra058@utlook.com
+    default: roshan.mishra058@outlook.com
   schedule_pause_status:
     description: "Whether the scheduled job trigger is PAUSED or UNPAUSED"
     default: PAUSED
@@ -37,42 +37,37 @@ targets:
   dev:
     default: true
     workspace:
-      # Replace with your QA Databricks workspace URL
-      host: https://dbc-3ec69243-d6b0.cloud.databricks.com/
-      # profile: qa-profile
+      host: https://dbc-3ec69243-d6b0.cloud.databricks.com
       root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
-      # profile: dev-profile
     variables:
       env: dev
-      notification_email: roshan.mishra058@utlook.com
+      catalog: pei_dev
+      notification_email: roshan.mishra058@outlook.com
       schedule_pause_status: PAUSED
       performance_target: PERFORMANCE_OPTIMIZED
 
   qa:
-    mode: development
     workspace:
-      # Replace with your QA Databricks workspace URL
-      host: https://dbc-3ec69243-d6b0.cloud.databricks.com/
-      # profile: qa-profile
+      host: https://dbc-3ec69243-d6b0.cloud.databricks.com
       root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
     variables:
       env: qa
-      notification_email: roshan.mishra058@utlook.com
+      catalog: pei_qa
+      notification_email: roshan.mishra058@outlook.com
       schedule_pause_status: PAUSED
       performance_target: PERFORMANCE_OPTIMIZED
 
   prod:
-    mode: production
-    workspace:
-      # Replace with your PROD Databricks workspace URL
-      host: https://dbc-3ec69243-d6b0.cloud.databricks.com
-      # profile: prod-profile
-      root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
-    # Uncomment and configure your production Service Principal before prod deployment:
+    # Enable `mode: production` and `run_as` once a dedicated Service Principal is configured:
+    # mode: production
     # run_as:
     #   service_principal_name: "sp-pei-ecommerce-prod"
+    workspace:
+      host: https://dbc-3ec69243-d6b0.cloud.databricks.com
+      root_path: /Workspace/Shared/pei/.bundle/${bundle.name}/${bundle.target}
     variables:
       env: prod
-      notification_email: roshan.mishra058@utlook.com
+      catalog: pei_prod
+      notification_email: roshan.mishra058@outlook.com
       schedule_pause_status: UNPAUSED
       performance_target: PERFORMANCE_OPTIMIZED
