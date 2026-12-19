@@ -26,13 +26,12 @@ pei-bronze = "pei_ecommerce.jobs.bronze_job:main"
 pei-silver = "pei_ecommerce.jobs.silver_job:main"
 pei-gold = "pei_ecommerce.jobs.gold_job:main"
 pei-sql-analytics = "pei_ecommerce.jobs.sql_analytics_job:main"
-pei-pipeline = "pei_ecommerce.jobs.pipeline_job:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pei_ecommerce"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"sql" = "pei_ecommerce/sql"
+"sql" = "pei_ecommerce/pei_ecommerce"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
