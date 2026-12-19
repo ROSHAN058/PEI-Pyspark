@@ -1,0 +1,101 @@
+name: PEI E-commerce CI/CD (Test & Deploy DABs)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Databricks Asset Bundle target environment"
+        required: true
+        default: dev
+        type: choice
+        options:
+          - dev
+          - qa
+          - prod
+      run_job:
+        description: "Run the Databricks ETL job after deploy"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Run PySpark Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 (for local PySpark)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Create isolated test virtualenv with PySpark
+        run: |
+          uv venv .venv-test --python 3.12
+          uv pip install --python .venv-test/bin/python pyspark openpyxl pytest
+          uv pip install --python .venv-test/bin/python --no-deps -e .
+
+      - name: Run unit tests (Bronze, Silver, Gold, SQL Analytics)
+        env:
+          PYTHONPATH: src:.
+        run: |
+          .venv-test/bin/python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Build Python wheel artifact
+        run: uv build --wheel
+
+  deploy-bundle:
+    name: Validate & Deploy Databricks Asset Bundle
+    needs: unit-tests
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target || 'dev' }}
+    env:
+      BUNDLE_TARGET: ${{ inputs.target || 'dev' }}
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate Databricks Asset Bundle
+        run: databricks bundle validate -t "$BUNDLE_TARGET"
+
+      - name: Deploy Databricks Asset Bundle
+        run: databricks bundle deploy -t "$BUNDLE_TARGET"
+
+      - name: Run ETL job (optional via workflow_dispatch)
+        if: ${{ inputs.run_job == true }}
+        run: databricks bundle run pei_ecommerce_etl_job -t "$BUNDLE_TARGET"
