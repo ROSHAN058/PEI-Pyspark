@@ -1,11 +1,8 @@
 """Gold SQL Profit Analytics job entry point (`pei-sql-analytics`)."""
 
 from pei_ecommerce.transforms.sql_reports import run_sql_analytics
-from pei_ecommerce.common.logging_utils import get_logger
 from pei_ecommerce.common.utils import get_spark_session
 from pei_ecommerce.jobs.base_job import CommonParmsParser
-
-logger = get_logger(__name__)
 
 
 class SqlAnalyticsJob(CommonParmsParser):

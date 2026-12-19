@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from pei_ecommerce.common.logging_utils import get_logger
 from pei_ecommerce.common.utils import get_spark_session
 from pei_ecommerce.jobs.base_job import CommonParmsParser
 from pei_ecommerce.transforms.silver import run_silver
-
-logger = get_logger(__name__)
 
 
 class SilverJob(CommonParmsParser):

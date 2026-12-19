@@ -1,14 +1,10 @@
 """Bronze layer: config-driven raw source dataset ingestion into managed tables."""
 from pei_ecommerce.common.exceptions import IngestionError, TransformationError
 from pyspark.sql import Column, DataFrame, SparkSession
-from pyspark.sql.functions  import col, current_timestamp, lit, regexp_replace, trim,lit
-from pyspark.sql.types import (
-    StructField,
-    StructType
-)
-from pei_ecommerce.common.exceptions import IngestionError
+from pyspark.sql.functions import col, current_timestamp, lit, regexp_replace, trim
+from pyspark.sql.types import StructField, StructType
 from pei_ecommerce.common.logging_utils import get_logger
-from pei_ecommerce.common.utils import TYPE_MAP,normalize_excel_options
+from pei_ecommerce.common.utils import TYPE_MAP, normalize_excel_options
 
 logger = get_logger(__name__)
 

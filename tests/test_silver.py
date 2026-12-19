@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 import unittest
 
-from pyspark.sql.types import DoubleType, IntegerType, StringType, StructField, StructType, TimestampType
+from pyspark.sql.types import StringType, StructField, StructType, TimestampType
 
 from pei_ecommerce.transforms.silver import (
     build_order_information,

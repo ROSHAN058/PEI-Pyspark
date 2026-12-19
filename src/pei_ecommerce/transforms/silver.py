@@ -199,7 +199,6 @@ def transform_customers(
         "phone",
         F.col("phone").isNotNull().alias("is_valid_phone"),
         F.col("customer_name").isNull().alias("is_customer_name_missing"),
-        #customer_name_needs_review(F.col("customer_name")).alias("needs_name_review"),
         "address",
         "segment",
         "country",

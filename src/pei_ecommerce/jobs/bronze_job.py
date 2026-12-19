@@ -1,9 +1,6 @@
 from pei_ecommerce.jobs.base_job import CommonParmsParser
 from pei_ecommerce.common.utils import get_spark_session
-from pei_ecommerce.common.logging_utils import get_logger
 
-
-logger = get_logger(__name__)
 
 class BronzeJob(CommonParmsParser):
     def __init__(self):

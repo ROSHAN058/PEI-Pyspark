@@ -1,11 +1,8 @@
 """Gold layer job entry point (`pei-gold`) for profit aggregation."""
 
-from pei_ecommerce.common.logging_utils import get_logger
 from pei_ecommerce.common.utils import get_spark_session
 from pei_ecommerce.jobs.base_job import CommonParmsParser
 from pei_ecommerce.transforms.gold import run_gold_aggregation
-
-logger = get_logger(__name__)
 
 
 class GoldJob(CommonParmsParser):

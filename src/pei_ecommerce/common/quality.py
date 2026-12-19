@@ -69,13 +69,3 @@ def run_checks(
     if errors:
         raise DataQualityError(f"Data quality failed for '{dataset}': " + "; ".join(errors))
     return results
-
-
-def dq(check: bool, message: str, *, fail: bool = True) -> None:
-    """Simple boolean gate for notebooks / ad-hoc checks."""
-    if check:
-        logger.info("DQ OK: %s", message)
-        return
-    if fail:
-        raise DataQualityError(f"DQ FAIL: {message}")
-    logger.warning("DQ FAIL: %s", message)
