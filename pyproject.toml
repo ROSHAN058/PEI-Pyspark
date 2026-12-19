@@ -30,8 +30,7 @@ pei-sql-analytics = "pei_ecommerce.jobs.sql_analytics_job:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pei_ecommerce"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"sql" = "pei_ecommerce/pei_ecommerce"
+
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
