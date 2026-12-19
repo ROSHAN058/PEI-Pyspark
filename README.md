@@ -99,12 +99,39 @@ flowchart LR
 - Attaches audit metadata (`_source_file`, `_env`, `_ingested_at`) and writes Delta tables with **Change Data Feed (`delta.enableChangeDataFeed = true`)** enabled (`raw_customers`, `raw_orders`, `raw_products`).
 
 ### 2. Silver Layer (`transforms/silver.py` / `jobs/silver_job.py` / `pei-silver`)
-Unified runner `run_silver(...)` dispatches dynamically by `--source_name` (`customers`, `products`, `orders`, `order_info`):
-- **`enriched_customers` (`transform_customers`)**: Filters to `latest_batch`, cleans noisy customer names via placeholder replacements, standardizes phones to `(XXX) XXX-XXXX` (nullifying `#ERROR!` and negative Excel artifacts), normalizes US 5-digit ZIP codes, flattens address newlines, drops blank IDs, and deterministically deduplicates on `customer_id`.
-- **`enriched_products` (`transform_products`)**: Strips non-breaking spaces (`\u00a0`), casts `price_per_product` to `double`, and deduplicates `product_id` (33 duplicate product IDs resolved deterministically to prevent join fan-out).
-- **`enriched_orders` (`transform_orders`)**: ANSI-safe multi-format date parsing (`d/M/yyyy`, `yyyy-MM-dd`, `d-M-yyyy`, `M/d/yyyy`, `yyyy/MM/dd`), extracts `order_year`, rounds `price` and `profit` to 2 decimal places, and deduplicates on `row_id`.
-- **`order_information` (`build_order_information`)**: Broadcast `LEFT JOIN`s `enriched_orders` with `enriched_customers` (`customer_name`, `country`) and `enriched_products` (`category`, `sub_category`), rounds `profit` to 2 decimal places, and fills unmatched dimension attributes with `"Unknown"` so no orders or profit are dropped.
-- Every Silver table is validated via single-pass `run_checks(...)` (`common/quality.py`).
+Unified runner `run_silver(...)` dispatches dynamically by `--source_name` (`customers`, `products`, `orders`, `order_info`), writes Delta tables (`overwrite` + `overwriteSchema=true`), and validates every table in a **single Spark aggregation pass** (`common/quality.py`):
+
+#### Detailed Transformation Logic by Table
+- **`enriched_customers` (`transform_customers`)**:
+  - Filters to `latest_batch` (`_ingested_at == MAX(_ingested_at)`) so re-appended Bronze runs never duplicate history.
+  - Cleans `customer_name`, `phone`, `postal_code`, `address`, and lowercases `email` inside a single `withColumns(...)` projection (keeping Catalyst's logical plan shallow).
+  - Filters out null/blank `customer_id`, deduplicates deterministically via `Window.partitionBy("customer_id")` (preferring latest `_ingested_at`, non-null `customer_name`, non-null `phone`), and attaches observability flags (`is_valid_phone`, `is_customer_name_missing`, `_processed_at`).
+- **`enriched_products` (`transform_products`)**:
+  - Filters to `latest_batch`, trims strings, replaces non-breaking spaces (`\u00a0`) and repeated whitespace in `product_name`, casts `price_per_product` to `double`, drops blank `product_id`, and deterministically deduplicates on `product_id` (ordered by `price_per_product DESC`, `state ASC`, `product_name ASC`) — resolving 33 duplicate product IDs before joining to prevent row fan-out.
+- **`enriched_orders` (`transform_orders`)**:
+  - Filters to `latest_batch`, parses `order_date` and `ship_date` using ANSI-safe `_safe_to_date` (`F.try_to_date` + `F.coalesce` across `d/M/yyyy`, `yyyy-MM-dd`, `d-M-yyyy`, `M/d/yyyy`, `yyyy/MM/dd`), extracts `order_year`, casts numeric types, rounds `price` and `profit` to `profit_decimal_places` (2), and deduplicates on `row_id`.
+- **`order_information` (`build_order_information`)**:
+  - Performs **broadcast `LEFT JOIN`s** of `enriched_orders` with `enriched_customers` (`customer_name`, `country`) and `enriched_products` (`category`, `sub_category`).
+  - Uses `F.coalesce(..., F.lit("Unknown"))` for unmatched dimension keys so zero orders or profit dollars are dropped, and enforces 2-decimal rounding on `price` and `profit`.
+
+#### Regex & Cleansing Reference (`transforms/silver.py`)
+
+| Helper Function | Regex / Pattern | Purpose | Example (`Input` -> `Output`) |
+| --- | --- | --- | --- |
+| `clean_customer_name` | `"0"`, `"1"`, `"5"`, `"@"`, `"!"` -> `"o"`, `"l"`, `"s"`, `"a"`, `"i"` | Fixes OCR / leetspeak substitutions | `"Al!ce @mith"` -> `"Alice amith"` |
+| `clean_customer_name` | `[^a-zA-Z ]` -> `""` | Strips any non-ASCII-letter / non-space characters | `"John#123"` -> `"John"` |
+| `clean_phone_number` | `(?i)x\s*\d+\s*$` -> `""` | Strips case-insensitive trailing phone extensions | `"212-555-1234 x99"` -> `"212-555-1234 "` |
+| `clean_phone_number` | `\D` -> `""` | Removes all non-digit characters | `"(212) 555-1234"` -> `"2125551234"` |
+| `clean_phone_number` | `^001\d{10}$` / `^1\d{10}$` | Strips US country prefix (`001` or `1`) to isolate 10 core digits -> `(XXX) XXX-XXXX` | `"001-212-555-1234"` -> `"(212) 555-1234"` |
+| `clean_phone_number` | `^-\d+$` + invalid tokens (`#ERROR!`, `N/A`, `NULL`, ...) | Rejects negative Excel formula outputs and junk tokens | `"-6181"` / `"#ERROR!"` -> `NULL` |
+| `clean_postal_code` | `\.0$` -> `""` | Strips trailing `.0` from numeric Excel postal codes | `"1234.0"` -> `"1234"` |
+| `clean_postal_code` | `^\d{1,4}$` (when `country == "United States"`) | Left-pads truncated 1–4 digit US ZIP codes to 5 digits (`F.lpad`) | `"1234"` -> `"01234"` |
+| `clean_address` | `[\r\n]+` -> `", "` and `\s+` -> `" "` | Flattens embedded newlines and collapses repeated whitespace | `"123 Main\nApt 4"` -> `"123 Main, Apt 4"` |
+| `clean_whitespace` | `\u00a0` -> `" "` and `\s+` -> `" "` | Replaces non-breaking spaces and collapses repeated spaces in product names | `"Ergo\u00a0  Chair"` -> `"Ergo Chair"` |
+
+#### Single-Pass Data Quality Gates (`run_checks`)
+- **Hard contracts (`fail=True` -> raises `DataQualityError`):** non-empty row count (`min_rows`), key uniqueness (`product_id`, `row_id`), `null_customer_id`, `null_product_id`, `null_order_id`, `null_order_date`.
+- **Observability warnings (`fail=False` -> logged):** `missing_customer_name`, `invalid_phone`, `invalid_price`, `invalid_quantity`, `null_profit`, `unmatched_customers`, `unmatched_products`.
 
 ### 3. Gold Aggregation Layer (`transforms/gold.py` / `jobs/gold_job.py` / `pei-gold`)
 - Reads `silver.order_information` and computes `gold.agg_profit` (`build_agg_profit`) grouped by `transformations.gold_agg_profit`:
