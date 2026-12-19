@@ -11,40 +11,67 @@ The Databricks Lakeflow Job (`resources/pei_ecommerce_etl.job.yml`) runs **3 par
 ```mermaid
 flowchart LR
     subgraph Sources["Raw Landing (UC Volume)"]
-        C["Customer.xlsx (793)"]
-        O["Orders.json (9,994)"]
-        P["Products.csv (1,851)"]
+        direction TB
+        C(["Customer.xlsx — 793 rows"]):::source
+        O(["Orders.json — 9,994 rows"]):::source
+        P(["Products.csv — 1,851 rows"]):::source
     end
 
-    subgraph Bronze["Bronze Layer (CDF Enabled)"]
-        BC["raw_customers"]
-        BO["raw_orders"]
-        BP["raw_products"]
+    subgraph Bronze["Bronze Layer (Delta + CDF)"]
+        direction TB
+        BC[("raw_customers")]:::bronze
+        BO[("raw_orders")]:::bronze
+        BP[("raw_products")]:::bronze
     end
 
     subgraph Silver["Silver Layer (PySpark + Single-Pass DQ)"]
-        SC["enriched_customers (793)"]
-        SO["enriched_orders (9,994)"]
-        SP["enriched_products (1,818)"]
-        OI["order_information (9,994)"]
+        direction TB
+        SC[("enriched_customers — 793")]:::silver
+        SO[("enriched_orders — 9,994")]:::silver
+        SP[("enriched_products — 1,818")]:::silver
+        OI[("order_information — 9,994")]:::silverJoin
     end
 
-    subgraph Gold["Gold Layer"]
-        GA["agg_profit (8,129)"]
-        R1["gold_profit_by_year"]
-        R2["gold_profit_by_year_category"]
-        R3["gold_profit_by_customer"]
-        R4["gold_profit_by_customer_year"]
+    subgraph Gold["Gold Layer (Pure PySpark)"]
+        direction TB
+        GA[("agg_profit — 8,129")]:::gold
     end
 
-    C --> BC --> SC --> OI
-    O --> BO --> SO --> OI
-    P --> BP --> SP --> OI
-    OI --> GA
-    GA --> R1
-    GA --> R2
-    GA --> R3
-    GA --> R4
+    subgraph Reports["SQL Profit Analytics"]
+        direction TB
+        R1["gold_profit_by_year"]:::report
+        R2["gold_profit_by_year_category"]:::report
+        R3["gold_profit_by_customer"]:::report
+        R4["gold_profit_by_customer_year"]:::report
+    end
+
+    C --> BC --> SC
+    O --> BO --> SO
+    P --> BP --> SP
+
+    SC -->|"Broadcast JOIN"| OI
+    SO --> OI
+    SP -->|"Broadcast JOIN"| OI
+
+    OI -->|"GroupBy + Round(2)"| GA
+
+    GA -->|"SQL"| R1
+    GA -->|"SQL"| R2
+    GA -->|"SQL"| R3
+    GA -->|"SQL"| R4
+
+    classDef source fill:#EEF2FF,stroke:#6366F1,stroke-width:2px,color:#1E1B4B
+    classDef bronze fill:#FEF3C7,stroke:#D97706,stroke-width:2px,color:#78350F
+    classDef silver fill:#E0F2FE,stroke:#0284C7,stroke-width:2px,color:#0C4A6E
+    classDef silverJoin fill:#CFFAFE,stroke:#0891B2,stroke-width:2.5px,color:#164E63
+    classDef gold fill:#FEF08A,stroke:#CA8A04,stroke-width:2.5px,color:#713F12
+    classDef report fill:#DCFCE7,stroke:#16A34A,stroke-width:2px,color:#14532D
+
+    style Sources fill:#F8FAFC,stroke:#94A3B8,stroke-dasharray: 5 5,color:#334155
+    style Bronze fill:#FFFBEB,stroke:#F59E0B,color:#92400E
+    style Silver fill:#F0F9FF,stroke:#38BDF8,color:#075985
+    style Gold fill:#FEFCE8,stroke:#EAB308,color:#854D0E
+    style Reports fill:#F0FDF4,stroke:#22C55E,color:#166534
 ```
 
 ---
