@@ -14,9 +14,6 @@ artifacts:
     build: uv build --wheel
     path: .
 
-sync:
-  include:
-    - sql/*.sql
 
 variables:
   env:
