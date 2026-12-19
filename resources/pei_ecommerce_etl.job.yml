@@ -53,107 +53,151 @@ resources:
               
 
       tasks:
-        - task_key: ingest_bronze_raw
-          description: "Task 1: Ingest raw Orders, Customers, and Products into Bronze in parallel."
-          for_each_task:
-            inputs: '["orders", "customers", "products"]'
-            concurrency: 3
-            task:
-              task_key: ingest_bronze_dataset
-              environment_key: pei_wheel_env
-              max_retries: 2
-              min_retry_interval_millis: 60000
-              retry_on_timeout: true
-              python_wheel_task:
-                package_name: pei_ecommerce
-                entry_point: pei-bronze
-                named_parameters:
-                  env: "{{job.parameters.env}}"
-                  layer: bronze
-                  source_file_name: "{{input}}"
+        # --- Lane 1: Customers (Bronze -> Silver) ---
+        - task_key: raw_customers
+          description: "Ingest raw Customer.xlsx into Bronze."
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-bronze
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: bronze
+              source_name: customers
 
-        # - task_key: transform_silver_customers
-        #   description: "Task 2a: Clean, standardize, and deduplicate customers into Silver."
-        #   depends_on:
-        #     - task_key: ingest_bronze_raw_customers
-        #   environment_key: pei_wheel_env
-        #   max_retries: 2
-        #   min_retry_interval_millis: 60000
-        #   retry_on_timeout: true
-        #   python_wheel_task:
-        #     package_name: pei_ecommerce
-        #     entry_point: pei-silver
-        #     parameters:
-        #       - "--dataset"
-        #       - "customers"
-        #       - "--env"
-        #       - "{{job.parameters.env}}"
+        - task_key: enrich_customers
+          description: "Clean and deduplicate customers into Silver."
+          depends_on:
+            - task_key: raw_customers
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-silver
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: silver
+              source_name: customers
+
+        # --- Lane 2: Orders (Bronze -> Silver) ---
+        - task_key: raw_orders
+          description: "Ingest raw Orders.json into Bronze."
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-bronze
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: bronze
+              source_name: orders
+
+        - task_key: enrich_orders
+          description: "Clean and deduplicate orders into Silver."
+          depends_on:
+            - task_key: raw_orders
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-silver
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: silver
+              source_name: orders
+
+        # --- Lane 3: Products (Bronze -> Silver) ---
+        - task_key: raw_products
+          description: "Ingest raw Products.csv into Bronze."
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-bronze
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: bronze
+              source_name: products
+
+        - task_key: enrich_products
+          description: "Clean and deduplicate products into Silver."
+          depends_on:
+            - task_key: raw_products
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-silver
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: silver
+              source_name: products
+
+        # --- Fan-in: Master Order Information (after all 3 Silver lanes complete) ---
+        - task_key: build_order_info
+          description: "Build Silver order_information table joining enriched orders, customers, and products."
+          depends_on:
+            - task_key: enrich_customers
+            - task_key: enrich_orders
+            - task_key: enrich_products
+          run_if: ALL_SUCCESS
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-silver
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: silver
+              source_name: order_info
+
+        - task_key: aggregate_gold_profit
+          description: "Task 4: Aggregate profit by Year, Category, Sub-Category, and Customer into Gold."
+          depends_on:
+            - task_key: build_order_info
+          run_if: ALL_SUCCESS
+          environment_key: pei_wheel_env
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-gold
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: gold
+              source_name: agg_profit
         #
-        # - task_key: transform_silver_products
-        #   description: "Task 2b: Clean, type-cast, and deduplicate products into Silver."
-        #   depends_on:
-        #     - task_key: ingest_bronze_raw_products
-        #   environment_key: pei_wheel_env
-        #   max_retries: 2
-        #   min_retry_interval_millis: 60000
-        #   retry_on_timeout: true
-        #   python_wheel_task:
-        #     package_name: pei_ecommerce
-        #     entry_point: pei-silver
-        #     parameters:
-        #       - "--dataset"
-        #       - "products"
-        #       - "--env"
-        #       - "{{job.parameters.env}}"
-        #
-        # - task_key: transform_silver_orders
-        #   description: "Task 3: Build master enriched orders table with 2-decimal profit, customer, and product dimensions."
-        #   depends_on:
-        #     - task_key: ingest_bronze_raw_orders
-        #     - task_key: transform_silver_customers
-        #     - task_key: transform_silver_products
-        #   environment_key: pei_wheel_env
-        #   max_retries: 2
-        #   min_retry_interval_millis: 60000
-        #   retry_on_timeout: true
-        #   python_wheel_task:
-        #     package_name: pei_ecommerce
-        #     entry_point: pei-silver
-        #     parameters:
-        #       - "--dataset"
-        #       - "orders"
-        #       - "--env"
-        #       - "{{job.parameters.env}}"
-        #
-        # - task_key: aggregate_gold_profit
-        #   description: "Task 4: Aggregate profit by Year, Category, Sub-Category, and Customer into Gold."
-        #   depends_on:
-        #     - task_key: transform_silver_orders
-        #   environment_key: pei_wheel_env
-        #   max_retries: 2
-        #   min_retry_interval_millis: 60000
-        #   retry_on_timeout: true
-        #   python_wheel_task:
-        #     package_name: pei_ecommerce
-        #     entry_point: pei-gold
-        #     parameters:
-        #       - "--env"
-        #       - "{{job.parameters.env}}"
-        #
-        # - task_key: run_sql_analytics
-        #   description: "Task 5: Execute required SQL profit aggregates and publish Gold reporting tables."
-        #   depends_on:
-        #     - task_key: aggregate_gold_profit
-        #   run_if: ALL_SUCCESS
-        #   environment_key: pei_wheel_env
-        #   max_retries: 1
-        #   min_retry_interval_millis: 60000
-        #   python_wheel_task:
-        #     package_name: pei_ecommerce
-        #     entry_point: pei-sql-analytics
-        #     parameters:
-        #       - "--env"
-        #       - "{{job.parameters.env}}"
+        - task_key: run_sql_analytics
+          description: "Task 5: Execute profit_analytics.sql and publish Gold reporting tables."
+          depends_on:
+            - task_key: aggregate_gold_profit
+          run_if: ALL_SUCCESS
+          environment_key: pei_wheel_env
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          python_wheel_task:
+            package_name: pei_ecommerce
+            entry_point: pei-sql-analytics
+            named_parameters:
+              env: "{{job.parameters.env}}"
+              layer: gold
+              source_name: profit_analytics
 
       permissions:
         - level: CAN_VIEW

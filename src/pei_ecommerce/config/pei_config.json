@@ -22,6 +22,19 @@
       "options": {
         "multiline": "true"
       },
+      "schema": {
+        "Row ID": "long",
+        "Order ID": "string",
+        "Order Date": "string",
+        "Ship Date": "string",
+        "Ship Mode": "string",
+        "Customer ID": "string",
+        "Product ID": "string",
+        "Quantity": "long",
+        "Price": "double",
+        "Discount": "double",
+        "Profit": "double"
+      },
       "column_mapping": {
         "Row ID": "row_id",
         "Order ID": "order_id",
@@ -41,6 +54,19 @@
       "format": "excel",
       "options": {
         "headerRows": "1"
+      },
+      "schema": {
+        "Customer ID": "string",
+        "Customer Name": "string",
+        "email": "string",
+        "phone": "string",
+        "address": "string",
+        "Segment": "string",
+        "Country": "string",
+        "City": "string",
+        "State": "string",
+        "Postal Code": "string",
+        "Region": "string"
       },
       "column_mapping": {
         "Customer ID": "customer_id",
@@ -65,6 +91,14 @@
         "quote": "\"",
         "multiLine": "true"
       },
+      "schema": {
+        "Product ID": "string",
+        "Category": "string",
+        "Sub-Category": "string",
+        "Product Name": "string",
+        "State": "string",
+        "Price per product": "double"
+      },
       "column_mapping": {
         "Product ID": "product_id",
         "Category": "category",
@@ -82,14 +116,8 @@
     "silver_customers": "enriched_customers",
     "silver_products": "enriched_products",
     "silver_orders": "enriched_orders",
-    "gold_agg_profit": "agg_profit",
-    "gold_profit_by_year": "rpt_profit_by_year",
-    "gold_profit_by_year_category": "rpt_profit_by_year_category",
-    "gold_profit_by_customer": "rpt_profit_by_customer",
-    "gold_profit_by_customer_year": "rpt_profit_by_customer_year",
-    "quarantine_orders": "quarantine_orders",
-    "quarantine_customers": "quarantine_customers",
-    "quarantine_products": "quarantine_products"
+    "silver_order_info": "order_information",
+    "gold_agg_profit": "agg_profit"
   },
   "transformations": {
     "date_format": "yyyy-MM-dd",
@@ -98,17 +126,13 @@
     "write_mode": "append",
     "enable_bronze_cdf": true,
     "use_catalog_namespace": true,
-    "liquid_clustering": {
-      "silver_orders": [
-        "order_year",
-        "category"
-      ],
-      "gold_agg_profit": [
-        "order_year",
-        "category",
-        "customer_id"
-      ]
-    }
+    "gold_agg_profit": [
+      "order_year",
+      "category",
+      "sub_category",
+      "customer_id",
+      "customer_name"
+    ]
   },
   "data_quality": {
     "quarantine_enabled": true,
@@ -121,5 +145,23 @@
       "NULL",
       "NONE"
     ]
+  },
+  "sql_queries": {
+    "profit_by_year": {
+      "target_table": "gold_profit_by_year",
+      "query": "SELECT order_year, ROUND(SUM(total_profit), {profit_decimals}) AS total_profit, SUM(order_line_count) AS order_line_count, SUM(total_quantity) AS total_quantity FROM {agg_table} GROUP BY order_year ORDER BY order_year"
+    },
+    "profit_by_year_category": {
+      "target_table": "gold_profit_by_year_category",
+      "query": "SELECT order_year, category, ROUND(SUM(total_profit), {profit_decimals}) AS total_profit, SUM(order_line_count) AS order_line_count, SUM(total_quantity) AS total_quantity FROM {agg_table} GROUP BY order_year, category ORDER BY order_year, category"
+    },
+    "profit_by_customer": {
+      "target_table": "gold_profit_by_customer",
+      "query": "SELECT customer_id, customer_name, ROUND(SUM(total_profit), {profit_decimals}) AS total_profit, SUM(order_line_count) AS order_line_count, SUM(total_quantity) AS total_quantity FROM {agg_table} GROUP BY customer_id, customer_name ORDER BY total_profit DESC, customer_id"
+    },
+    "profit_by_customer_year": {
+      "target_table": "gold_profit_by_customer_year",
+      "query": "SELECT customer_id, customer_name, order_year, ROUND(SUM(total_profit), {profit_decimals}) AS total_profit, SUM(order_line_count) AS order_line_count, SUM(total_quantity) AS total_quantity FROM {agg_table} GROUP BY customer_id, customer_name, order_year ORDER BY customer_id, order_year"
+    }
   }
 }

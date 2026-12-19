@@ -1,12 +1,35 @@
 import os
 from pathlib import Path
-from pyspark.sql import SparkSession,DataFrame
-from pyspark.sql.types import StringType, StructField, StructType
+from pyspark.sql import SparkSession
+from pyspark.sql.types import (
+    BooleanType,
+    DateType,
+    DoubleType,
+    FloatType,
+    IntegerType,
+    LongType,
+    StringType,
+    TimestampType,
+)
 import json
 from pei_ecommerce.common import logging_utils
-from pei_ecommerce.common.exceptions import IngestionError, TransformationError
+
 
 logger = logging_utils.get_logger(__name__)
+
+TYPE_MAP = {
+    "string": StringType(),
+    "int": IntegerType(),
+    "integer": IntegerType(),
+    "long": LongType(),
+    "bigint": LongType(),
+    "double": DoubleType(),
+    "float": FloatType(),
+    "boolean": BooleanType(),
+    "bool": BooleanType(),
+    "date": DateType(),
+    "timestamp": TimestampType(),
+}
 
 def load_config():
     """Load config based on environment"""
@@ -77,8 +100,7 @@ def get_spark_session(
     return spark
 
 
-
-def _normalize_excel_options(
+def normalize_excel_options(
     spark: SparkSession,
     options: dict[str, str],
 ) -> dict[str, str]:
@@ -100,79 +122,3 @@ def _normalize_excel_options(
             opts["header"] = "true" if int(header_rows) > 0 else "false"
 
     return opts
-
-
-def rawDataReader(
-    spark: SparkSession,
-    format: str,
-    path: str,
-    options: dict[str, str] | None = None,
-) -> DataFrame:
-    try:
-        opts = dict(options) if options else {}
-        if format.lower() == "excel":
-            opts = _normalize_excel_options(spark, opts)
-
-        reader = spark.read.format(format)
-        if opts:
-            reader = reader.options(**opts)
-        df = reader.load(path)
-    except Exception as exc:
-        raise IngestionError(f"Failed to read dataset from '{path}': {exc}") from exc
-    return df
-
-
-def write_table(
-    df: DataFrame,
-    full_table_name: str,
-    mode: str,
-    enable_cdf: bool = False,
-) -> None:
-    """Write a DataFrame to a managed Delta table, optionally enabling Change Data Feed (CDF)."""
-    logger.info(
-        "Writing table %s (format=%s, mode=%s, enable_cdf=%s)",
-        full_table_name,
-        "delta",
-        mode,
-        enable_cdf,
-    )
-    try:
-        if enable_cdf:
-            spark = df.sparkSession
-            if not spark.catalog.tableExists(full_table_name):
-                (
-                    df.writeTo(full_table_name)
-                    .using("delta")
-                    .tableProperty("delta.enableChangeDataFeed", "true")
-                    .create()
-                )
-                return
-
-            spark.sql(
-                f"ALTER TABLE {full_table_name} "
-                "SET TBLPROPERTIES (delta.enableChangeDataFeed = true)"
-            )
-
-        writer = df.write.format("delta").mode(mode)
-        if mode == "overwrite":
-            writer = writer.option("overwriteSchema", "true")
-
-        writer.saveAsTable(full_table_name)
-    except Exception as exc:
-        raise TransformationError(f"Failed to write table '{full_table_name}': {exc}") from exc
-
-
-def read_table(spark: SparkSession, full_table_name: str) -> DataFrame:
-    """Read a managed table by its fully qualified name."""
-    logger.info("Reading table %s", full_table_name)
-    try:
-        return spark.table(full_table_name)
-    except Exception as exc:
-        raise TransformationError(f"Failed to read table '{full_table_name}': {exc}") from exc
-
-def count_rows(spark: SparkSession, full_table_name: str) -> int:
-    """Count the number of rows in a DataFrame."""
-    try:
-        return spark.sql(f"select count(1) from {full_table_name}").collect()[0][0]
-    except Exception as exc:
-        raise TransformationError(f"Failed to count rows in DataFrame: {exc}") from exc

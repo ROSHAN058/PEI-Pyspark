@@ -1,54 +1,49 @@
-from pyspark.sql import functions as F
+"""Silver layer job entry point (`pei-silver`) supporting customers, products, orders, and order_info."""
 
-def latest_batch(df):
-    """Bronze re-appends the whole file each run - keep only the newest batch."""
-    return df.filter(F.col("_ingested_at") == df.agg(F.max("_ingested_at")).first()[0])
+from __future__ import annotations
 
-# ---------- ORDERS ----------
-orders = (latest_batch(spark.read.table("pei_dev.bronze.raw_orders"))
-    .dropDuplicates(["row_id"])
-    .filter(F.col("order_id").isNotNull() & (F.trim("order_id") != ""))
-    .withColumn("order_date", F.to_date("order_date", "d/M/yyyy"))
-    .withColumn("ship_date",  F.to_date("ship_date",  "d/M/yyyy"))
-    .withColumn("quantity",   F.col("quantity").cast("int"))
-    .withColumn("price",      F.col("price").cast("double"))
-    .withColumn("discount",   F.col("discount").cast("double"))
-    .withColumn("profit",     F.col("profit").cast("double"))
-    .filter(F.col("order_date").isNotNull() & F.col("ship_date").isNotNull()
-            & (F.col("ship_date") >= F.col("order_date")))
-    .withColumn("_processed_at", F.current_timestamp()))
+from pei_ecommerce.common.logging_utils import get_logger
+from pei_ecommerce.common.utils import get_spark_session
+from pei_ecommerce.jobs.base_job import CommonParmsParser
+from pei_ecommerce.transforms.silver import run_silver
 
-# ---------- CUSTOMERS (incl. phone cleaning) ----------
-digits = F.regexp_replace(F.regexp_replace(F.coalesce(F.col("phone"), F.lit("")), r"x.*$", ""), r"[^0-9]", "")
-normalized = (F
-    .when(F.col("phone").isNull() | F.trim(F.col("phone")).isin("", "#ERROR!"), F.lit(None).cast("string"))
-    .when((F.length(digits) == 13) & digits.startswith("001"), F.substring(digits, 4, 10))
-    .when(F.length(digits) == 10, digits)
-    .otherwise(F.lit(None).cast("string")))
+logger = get_logger(__name__)
 
-customers = (latest_batch(spark.read.table("pei_dev.bronze.raw_customers"))
-    .dropDuplicates(["customer_id"])
-    .filter(F.col("customer_id").isNotNull() & (F.trim("customer_id") != ""))
-    .withColumn("customer_name", F.trim("customer_name"))
-    .withColumn("email", F.lower(F.trim("email")))
-    .withColumn("segment", F.trim("segment"))
-    .withColumn("phone_ext", F.regexp_extract(F.coalesce(F.col("phone"), F.lit("")), r"x\s*([0-9]+)", 1))
-    .withColumn("phone_ext", F.when(F.col("phone_ext") != "", F.col("phone_ext")).otherwise(F.lit(None).cast("string")))
-    .withColumn("phone_clean", F.when(normalized.isNotNull(),
-        F.concat(F.lit("("), F.substring(normalized, 1, 3), F.lit(") "),
-                 F.substring(normalized, 4, 3), F.lit("-"), F.substring(normalized, 7, 4))))
-    .withColumn("phone_valid", normalized.isNotNull())
-    .withColumn("_processed_at", F.current_timestamp()))
 
-# ---------- PRODUCTS ----------
-products = (latest_batch(spark.read.table("pei_dev.bronze.raw_products"))
-    .dropDuplicates(["product_id", "product_name", "state"])
-    .filter(F.col("product_id").isNotNull() & (F.trim("product_id") != ""))
-    .withColumn("price_per_product", F.col("price_per_product").cast("double"))
-    .withColumn("_processed_at", F.current_timestamp()))
+class SilverJob(CommonParmsParser):
+    def __init__(self):
+        super().__init__()
+        self.__spark = get_spark_session()
 
-for name, df in [("clean_orders", orders), ("clean_customers", customers), ("clean_products", products)]:
-    (df.write.format("delta").mode("overwrite")
-       .option("overwriteSchema", "true")
-       .saveAsTable(f"pei_dev.silver.{name}"))
-    print(name, "->", df.count(), "rows")
+    def _silver_table(self, dataset: str) -> str:
+        table = self.config["tables"].get(f"silver_{dataset}", f"enriched_{dataset}")
+        return f"{self.catalog}.{self.schemas}.{table}"
+
+    def enrich_silver_data(self):
+        self.__spark.sql(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schemas}")
+
+        # `order_info` reads from Silver enriched_orders + enriched_customers + enriched_products
+        is_order_info = self.dataset_key.lower().strip() == "order_info"
+        source_table = self._silver_table("orders") if is_order_info else self.raw_source_table
+        decimals = self.config.get("transformations", {}).get("profit_decimal_places", 2)
+        date_format = self.config.get("transformations", {}).get("date_format", "yyyy-MM-dd")
+
+        return run_silver(
+            spark=self.__spark,
+            source_table=source_table,
+            target_table=self.target__table,
+            source_name=self.dataset_key,
+            customers_table=self._silver_table("customers") if is_order_info else None,
+            products_table=self._silver_table("products") if is_order_info else None,
+            profit_decimals=decimals,
+            date_format=date_format,
+        )
+
+
+def main() -> None:
+    job = SilverJob()
+    job.enrich_silver_data()
+
+
+if __name__ == "__main__":
+    main()
