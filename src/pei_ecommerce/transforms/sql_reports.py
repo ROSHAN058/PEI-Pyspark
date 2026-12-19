@@ -1,19 +1,6 @@
-"""SQL-based profit analytics executing `sql/profit_analytics.sql` over Gold `agg_profit`.
 
-Produces and persists the 4 required SQL aggregate reports:
-  1. Profit by Year               -> <catalog>.<gold>.rpt_profit_by_year
-  2. Profit by Year + Category    -> <catalog>.<gold>.rpt_profit_by_year_category
-  3. Profit by Customer           -> <catalog>.<gold>.rpt_profit_by_customer
-  4. Profit by Customer + Year    -> <catalog>.<gold>.rpt_profit_by_customer_year
-"""
-
-from __future__ import annotations
-
-from collections.abc import Mapping
 from typing import Any
-
 from pyspark.sql import DataFrame, SparkSession
-
 from pei_ecommerce.common.exceptions import ConfigError
 from pei_ecommerce.common.logging_utils import get_logger
 from pei_ecommerce.common.quality import run_checks
@@ -33,7 +20,7 @@ def run_sql_analytics(
     spark: SparkSession,
     catalog: str,
     gold_schema: str,
-    queries: Mapping[str, Mapping[str, Any]],
+    queries: dict[str, Any],
     agg_table: str | None = None,
     report_list: list[str] = REPORT_LIST,
     profit_decimals: int = 2,

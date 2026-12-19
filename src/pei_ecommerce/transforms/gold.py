@@ -1,7 +1,5 @@
 """Gold layer: Profit aggregation table by Year, Category, Sub-Category, and Customer (pure PySpark)."""
 
-from __future__ import annotations
-
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 

@@ -1,14 +1,8 @@
-
-
-
-
 """Silver layer: clean, standardise and join the bronze data (pure PySpark)."""
 
-from collections.abc import Mapping, Sequence
-
+from typing import Any
 from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
-
 from pei_ecommerce.common.exceptions import ConfigError
 from pei_ecommerce.common.logging_utils import get_logger
 from pei_ecommerce.common.quality import Check, run_checks
@@ -31,7 +25,7 @@ def latest_batch(df: DataFrame) -> DataFrame:
 
 def clean_customer_name(
     customer_name: Column,
-    overrides: Mapping[str, str] | None = None,
+    overrides: dict[str, Any] ,
 ) -> Column:
     """Clean and normalize customer names, applying overrides for known bad patterns."""
     applied_overrides = DEFAULT_NAME_REPLACEMENTS if overrides is None else dict(overrides)
@@ -42,7 +36,7 @@ def clean_customer_name(
 
 def clean_phone_number(
     phone: Column,
-    invalid_tokens: Sequence[str] = DEFAULT_INVALID_PHONE_TOKENS,
+    invalid_tokens: list[str] = DEFAULT_INVALID_PHONE_TOKENS,
 ) -> Column:
     """Standardize phone numbers to `(XXX) XXX-XXXX`, nullifying formula errors and junk.
 
@@ -129,8 +123,8 @@ def _safe_to_date(col: Column, date_format: str = "d/M/yyyy") -> Column:
 
 def deduplicate_by_key(
     df: DataFrame,
-    key_cols: Sequence[str],
-    order_cols: Sequence[Column],
+    key_cols: list[str],
+    order_cols: list[Column],
 ) -> DataFrame:
     """Deterministically keep one row per key, preferring latest `_ingested_at` when present."""
     effective_order: list[Column] = []
@@ -164,7 +158,7 @@ def transform_customers(
     df_raw: DataFrame,
     *,
     name_overrides: dict[str, str] | None = None,
-    invalid_phone_tokens: Sequence[str] = DEFAULT_INVALID_PHONE_TOKENS,
+    invalid_phone_tokens: list[str] = DEFAULT_INVALID_PHONE_TOKENS,
 ) -> DataFrame:
     """Clean, standardize, flag, and deduplicate raw Bronze customers into Silver shape."""
     df_raw=latest_batch(df_raw)
@@ -357,8 +351,8 @@ def run_silver(
     write_mode: str = "overwrite",
     customers_table: str | None = None,
     products_table: str | None = None,
-    invalid_phone_tokens: Sequence[str] = DEFAULT_INVALID_PHONE_TOKENS,
-    name_overrides: Mapping[str, str] | None = None,
+    invalid_phone_tokens: list[str] = DEFAULT_INVALID_PHONE_TOKENS,
+    name_overrides: dict[str, Any] | None = None,
     date_format: str = "d/M/yyyy",
     profit_decimals: int = 2,
     unknown_placeholder: str = "Unknown",
