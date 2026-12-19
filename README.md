@@ -1,84 +1,82 @@
 # PEI E-commerce Sales Data Processing (PySpark + JSON Config + Databricks Asset Bundles)
 
-A production-ready, **JSON config-driven**, **Python wheel (`.whl`)**, and **Databricks Asset Bundle (DABs)** medallion pipeline (`dev`, `qa`, `prod`) solving the PEI Lead Data Engineer E-commerce Sales Data Processing task.
+A production-ready, **JSON config-driven**, **Python wheel (`.whl`)**, and **Databricks Asset Bundle (DABs)** medallion pipeline (`dev`, `qa`, `prod`) built with pure PySpark transformations, Delta Lake Change Data Feed (CDF), single-pass Data Quality gates, and parameterized SQL analytics.
 
 ---
 
-## Architecture Overview
+## Architecture & Workflow DAG
+
+The Databricks Lakeflow Job (`resources/pei_ecommerce_etl.job.yml`) runs **3 parallel Bronze -> Silver lanes** before fanning into `order_information`, Gold `agg_profit`, and the 4 SQL profit analytics reports:
 
 ```mermaid
 flowchart LR
     subgraph Sources["Raw Landing (UC Volume)"]
-        O["Orders.json (9,994)"]
         C["Customer.xlsx (793)"]
+        O["Orders.json (9,994)"]
         P["Products.csv (1,851)"]
     end
 
-    subgraph Bronze["Bronze Layer (PySpark)"]
-        BO["raw_orders"]
+    subgraph Bronze["Bronze Layer (CDF Enabled)"]
         BC["raw_customers"]
+        BO["raw_orders"]
         BP["raw_products"]
     end
 
-    subgraph Silver["Silver Layer (PySpark + DQ)"]
+    subgraph Silver["Silver Layer (PySpark + Single-Pass DQ)"]
         SC["enriched_customers (793)"]
-        SP["enriched_products (1,818 dedup)"]
         SO["enriched_orders (9,994)"]
-        Q["quarantine_* tables"]
+        SP["enriched_products (1,818)"]
+        OI["order_information (9,994)"]
     end
 
     subgraph Gold["Gold Layer"]
-        GA["agg_profit (PySpark)"]
-        SQL1["rpt_profit_by_year (SQL)"]
-        SQL2["rpt_profit_by_year_category (SQL)"]
-        SQL3["rpt_profit_by_customer (SQL)"]
-        SQL4["rpt_profit_by_customer_year (SQL)"]
+        GA["agg_profit (8,129)"]
+        R1["gold_profit_by_year"]
+        R2["gold_profit_by_year_category"]
+        R3["gold_profit_by_customer"]
+        R4["gold_profit_by_customer_year"]
     end
 
-    O --> BO
-    C --> BC
-    P --> BP
-    BC --> SC
-    BP --> SP
-    BO --> SO
-    SC --> SO
-    SP --> SO
-    SC -.-> Q
-    SP -.-> Q
-    SO -.-> Q
-    SO --> GA
-    GA --> SQL1
-    GA --> SQL2
-    GA --> SQL3
-    GA --> SQL4
+    C --> BC --> SC --> OI
+    O --> BO --> SO --> OI
+    P --> BP --> SP --> OI
+    OI --> GA
+    GA --> R1
+    GA --> R2
+    GA --> R3
+    GA --> R4
 ```
 
-### Key Production Design Decisions
+---
 
-1. **Pure PySpark for Transformations; SQL for Final Analytics**:
-   - All Bronze, Silver, and Gold (`agg_profit`) transformations use the **PySpark DataFrame API** (zero Spark SQL for ETL, zero RDDs/`sparkContext`).
-   - All four required business aggregates (*Profit by Year*, *Profit by Year + Category*, *Profit by Customer*, *Profit by Customer + Year*) are produced using **SQL** over `gold.agg_profit` (both via `pei-sql-analytics` and standalone [sql/profit_analytics.sql](sql/profit_analytics.sql)).
-2. **Serverless-Ready & No Third-Party Spark-Excel JAR**:
-   - Reads `Customer.xlsx` using `openpyxl` (with a zero-dependency stdlib XML fallback) directly from Unity Catalog `/Volumes/...` paths—eliminating the `com.crealytics:spark-excel` Maven JAR blocker on **Databricks Serverless**.
-   - Avoids `.cache()`, `.persist()`, RDDs, DBFS mounts, and classic cluster config blocks.
-   - Uses Databricks Serverless `performance_target: STANDARD` (cost-optimized for scheduled batch ETL) and job-level `environments` (`environment_version: "4"`).
-3. **JSON Config-Driven Across Environments (`dev`, `qa`, `prod`)**:
-   - Shared defaults live in [config/base.json](config/base.json), deep-merged with environment overrides in [config/dev.json](config/dev.json), [config/qa.json](config/qa.json), and [config/prod.json](config/prod.json).
-   - Configs are both **bundled inside the wheel** (`pei_ecommerce/configs/`) and **synced into the Databricks Workspace** (`${workspace.file_path}/config/${var.env}.json`), allowing runtime tuning without rebuilding code.
-   - Strict schema validation (`load_config`) catches missing fields, invalid environments, or bad numeric/format settings before any Spark job runs.
-4. **Data Quality Issues Profiled & Handled in Source Data**:
-   - **Duplicate `Product ID` fan-out bug (33 duplicates in `Products.csv`)**: Deterministically deduplicated on `product_id` via `Window.partitionBy("product_id")` before joining to `Orders`, preventing row multiplication and profit inflation.
-   - **Missing product references (44 `Product ID`s in `Orders.json` absent in `Products.csv`)**: Enriched using **broadcast `LEFT JOIN`** with `has_product_match` observability flag and configurable `Unknown` placeholder so zero orders or profit dollars are silently dropped.
-   - **Corrupted `Customer Name` values (76 noisy + 8 null names in `Customer.xlsx`)**: Cleaned with Unicode-aware regex (`[^\p{L}\s'\-]`) so accented names (`Peter Bühler`, `Neil Französisch`) are preserved intact while digits, punctuation, and excess whitespace are removed.
-   - **Corrupted `phone` values (135 `#ERROR!` and negative Excel formula outputs like `-6181`)**: Nullified cleanly with an `is_valid_phone` flag.
-   - **Truncated US `Postal Code` leading zeros (32 4-digit ZIPs like `2149`)**: Restored to 5-digit strings (`02149`).
-   - **Legitimate multi-line items sharing `(Order ID, Product ID)` (8 pairs)**: Deduplicated on primary key `row_id` so valid line items are never dropped.
-   - **Quarantine & Configurable DQ Gates**: Invalid records are routed with `dq_failure_reason` to quarantine tables; `fail_on_error` is `false` in `dev` and `true` in `qa`/`prod`.
-5. **Performance & Scalability**:
-   - Explicit `StructType` Bronze schemas (no expensive `inferSchema` scans).
-   - Broadcast joins (`F.broadcast`) for small dimension tables (`customers`, `products`).
-   - Delta Lake **Liquid Clustering** (`CLUSTER BY`) on `silver.enriched_orders` (`order_year`, `category`) and `gold.agg_profit` (`order_year`, `category`, `customer_id`).
-   - Parallel Silver dimension tasks (`transform_silver_customers` and `transform_silver_products`) in the Databricks Workflow DAG.
+## Medallion Layers
+
+### 1. Bronze Layer (`transforms/bronze.py` / `jobs/bronze_job.py` / `pei-bronze`)
+- Driven by `file_sources` in `src/pei_ecommerce/config/pei_config.json` (explicit `schema`, format `options`, and `column_mapping`).
+- Supports `Orders.json` (multiline JSON), `Customer.xlsx` (Databricks native Excel `headerRows: "1"` + local fallback normalization), and `Products.csv` (escaped/quoted multiline CSV).
+- Attaches audit metadata (`_source_file`, `_env`, `_ingested_at`) and writes Delta tables with **Change Data Feed (`delta.enableChangeDataFeed = true`)** enabled (`raw_customers`, `raw_orders`, `raw_products`).
+
+### 2. Silver Layer (`transforms/silver.py` / `jobs/silver_job.py` / `pei-silver`)
+Unified runner `run_silver(...)` dispatches dynamically by `--source_name` (`customers`, `products`, `orders`, `order_info`):
+- **`enriched_customers` (`transform_customers`)**: Filters to `latest_batch`, cleans noisy customer names via placeholder replacements, standardizes phones to `(XXX) XXX-XXXX` (nullifying `#ERROR!` and negative Excel artifacts), normalizes US 5-digit ZIP codes, flattens address newlines, drops blank IDs, and deterministically deduplicates on `customer_id`.
+- **`enriched_products` (`transform_products`)**: Strips non-breaking spaces (`\u00a0`), casts `price_per_product` to `double`, and deduplicates `product_id` (33 duplicate product IDs resolved deterministically to prevent join fan-out).
+- **`enriched_orders` (`transform_orders`)**: ANSI-safe multi-format date parsing (`d/M/yyyy`, `yyyy-MM-dd`, `d-M-yyyy`, `M/d/yyyy`, `yyyy/MM/dd`), extracts `order_year`, rounds `price` and `profit` to 2 decimal places, and deduplicates on `row_id`.
+- **`order_information` (`build_order_information`)**: Broadcast `LEFT JOIN`s `enriched_orders` with `enriched_customers` (`customer_name`, `country`) and `enriched_products` (`category`, `sub_category`), rounds `profit` to 2 decimal places, and fills unmatched dimension attributes with `"Unknown"` so no orders or profit are dropped.
+- Every Silver table is validated via single-pass `run_checks(...)` (`common/quality.py`).
+
+### 3. Gold Aggregation Layer (`transforms/gold.py` / `jobs/gold_job.py` / `pei-gold`)
+- Reads `silver.order_information` and computes `gold.agg_profit` (`build_agg_profit`) grouped by `transformations.gold_agg_profit`:
+  `["order_year", "category", "sub_category", "customer_id", "customer_name"]`.
+- Produces `total_profit`, `avg_profit`, `min_profit`, `max_profit`, `total_revenue` (all rounded to `profit_decimal_places`), `total_quantity`, `order_line_count`, `distinct_order_count`, and `_processed_at`.
+- Enforces DQ checks on uniqueness, non-empty row count, `null_order_year`, and `null_total_profit`.
+
+### 4. SQL Profit Report Analytics (`transforms/sql_reports.py` / `jobs/sql_analytics_job.py` / `pei-sql-analytics`)
+- Reads parameterized SQL templates from `sql_queries` in `src/pei_ecommerce/config/pei_config.json`, substituting `{agg_table}` and `{profit_decimals}` at runtime.
+- Executes, persists, and validates all 4 Gold reporting tables:
+  1. `gold_profit_by_year` — Profit, order line count, and quantity by `order_year`
+  2. `gold_profit_by_year_category` — Profit by `order_year` and `category`
+  3. `gold_profit_by_customer` — Profit by `customer_id` and `customer_name` (descending by profit)
+  4. `gold_profit_by_customer_year` — Profit by `customer_id`, `customer_name`, and `order_year`
 
 ---
 
@@ -86,50 +84,45 @@ flowchart LR
 
 ```text
 PEI-Pyspark/
-├── databricks.yml                           # DABs bundle config (wheel artifact + dev/qa/prod targets)
-├── pyproject.toml                           # Hatchling Python wheel build & CLI entry points
-├── config/
-│   ├── base.json                            # Shared schema mappings, table names, DQ & transform rules
-│   ├── dev.json                             # dev overrides (pei_dev, fail_on_error=false)
-│   ├── qa.json                              # qa overrides  (pei_qa,  fail_on_error=true)
-│   └── prod.json                            # prod overrides (pei_prod, fail_on_error=true)
+├── .github/workflows/
+│   └── ci-cd.yml                            # GitHub Actions: PySpark unit tests + DABs deploy (dev/qa/prod)
+├── databricks.yml                           # DABs bundle config (uv wheel build + dev/qa/prod targets)
+├── pyproject.toml                           # Hatchling wheel build & CLI entry points
 ├── resources/
-│   ├── pei_ecommerce_etl.job.yml            # Serverless multi-task python_wheel_task Lakeflow Job
-│   └── pei_unity_catalog.schema.yml         # Unity Catalog schemas (bronze/silver/gold) & Volumes
-├── sql/
-│   └── profit_analytics.sql                 # Parameterized Databricks SQL file for all 4 SQL aggregates
+│   └── pei_ecommerce_etl.job.yml            # 9-task Serverless Lakeflow ETL Job DAG
 ├── src/pei_ecommerce/
-│   ├── config.py                            # Typed JSON config loader, deep-merger & validator
-│   ├── exceptions.py                        # Custom exception hierarchy
-│   ├── io.py                                # Serverless-safe JSON/CSV/XLSX readers & Delta writers
-│   ├── logging_utils.py                     # Structured logging
-│   ├── quality.py                           # Row-level DQ validation & quarantine router
-│   ├── schemas.py                           # Explicit Bronze StructType schemas
+│   ├── config/
+│   │   └── pei_config.json                  # Unified JSON config (catalogs, schemas, file_sources, tables, DQ, sql_queries)
+│   ├── common/
+│   │   ├── TaskParmsParser.py               # Dynamic CLI parser (--key=value and --key value)
+│   │   ├── exceptions.py                    # PipelineError, ConfigError, IngestionError, DataQualityError, TransformationError
+│   │   ├── logging_utils.py                 # Structured pipeline logger
+│   │   ├── quality.py                       # Single-pass Check & run_checks DQ framework
+│   │   ├── spark_utlis.py                   # StructType builder, readers, Delta/CDF writers, column mapping, metadata
+│   │   └── utils.py                         # Bundled JSON config loader, SparkSession factory (Databricks Connect / local)
 │   ├── transforms/
-│   │   ├── bronze.py                        # Task 1: Raw Bronze table ingestion
-│   │   ├── silver.py                        # Tasks 2 & 3: Enriched customers, products, master orders
-│   │   └── gold.py                          # Task 4: Gold agg_profit table (PySpark)
-│   ├── analytics/
-│   │   └── sql_reports.py                   # Task 5: 4 required SQL profit aggregates
+│   │   ├── bronze.py                        # Bronze ingestion (`ingest_raw_dataset`)
+│   │   ├── silver.py                        # Silver transforms & unified `run_silver`
+│   │   ├── gold.py                          # Gold aggregation (`build_agg_profit`, `run_gold_aggregation`)
+│   │   └── sql_reports.py                   # Config-driven SQL report runner (`run_sql_analytics`)
 │   └── jobs/
-│       ├── cli.py                           # Shared CLI flags (--env, --config-path, --catalog, ...)
-│       ├── bronze_job.py                    # Entry point: pei-bronze
-│       ├── silver_job.py                    # Entry point: pei-silver
-│       ├── gold_job.py                      # Entry point: pei-gold
-│       ├── sql_analytics_job.py             # Entry point: pei-sql-analytics
-│       └── pipeline_job.py                  # Entry point: pei-pipeline (full E2E runner)
+│       ├── base_job.py                      # Shared `CommonParmsParser` base class for all jobs
+│       ├── bronze_job.py                    # Entry point: `pei-bronze`
+│       ├── silver_job.py                    # Entry point: `pei-silver`
+│       ├── gold_job.py                      # Entry point: `pei-gold`
+│       ├── sql_analytics_job.py             # Entry point: `pei-sql-analytics`
+│       └── PEI_assesment.py                 # Interactive notebook / local verification runner
 └── tests/
-    ├── conftest.py                          # Local SparkSession & isolated Parquet config fixtures
-    ├── test_config.py                       # Env JSON config, CLI overrides & DABs YAML tests
-    ├── test_bronze.py                       # Bronze ingestion & error-handling tests
-    ├── test_silver_transforms.py            # Customer/Product/Order cleansing, dedup & DQ tests
-    ├── test_gold_and_sql.py                 # Gold aggregation & all 4 SQL report tests
-    └── test_pipeline_e2e.py                 # Full E2E pipeline & profit reconciliation on real data
+    ├── spark_test_base.py                   # Shared local PySpark `SparkTestCase`
+    ├── test_bronze.py                       # Bronze column mapping, metadata & ingestion tests
+    ├── test_silver.py                       # Silver customer/product/order cleaning, dedup & order_information tests
+    ├── test_gold.py                         # Gold aggregation & DQ pass/fail tests
+    └── test_sql_analytics.py                # All 4 SQL reports, parameter substitution & ConfigError tests
 ```
 
 ---
 
-## Local Development & Testing
+## Local Development & Unit Testing
 
 ### 1. Build the Python Wheel (`.whl`)
 ```bash
@@ -137,59 +130,50 @@ uv build --wheel
 # Output: dist/pei_ecommerce-1.0.0-py3-none-any.whl
 ```
 
-### 2. Run Unit & End-to-End Tests
+### 2. Run Unit Tests (Bronze, Silver, Gold, SQL Analytics)
+Create an isolated local PySpark virtualenv (separate from `databricks-connect`) and run all 14 unit tests:
 ```bash
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -e ".[dev]"
-.venv/bin/pytest
+uv venv .venv-local --python 3.12
+uv pip install --python .venv-local/bin/python pyspark openpyxl
+uv pip install --python .venv-local/bin/python --no-deps -e .
+
+PYTHONPATH=src:. .venv-local/bin/python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-### 3. Run the Full Pipeline Locally via Wheel Entry Point
+### 3. Job CLI Arguments
+All job entry points inherit `CommonParmsParser` and accept `--env`, `--layer`, and `--source_name`:
 ```bash
-.venv/bin/pei-pipeline \
-  --env dev \
-  --source-base-path . \
-  --table-format parquet \
-  --no-catalog-namespace
+# Bronze
+pei-bronze --env=dev --layer=bronze --source_name=customers
+pei-bronze --env=dev --layer=bronze --source_name=orders
+pei-bronze --env=dev --layer=bronze --source_name=products
+
+# Silver
+pei-silver --env=dev --layer=silver --source_name=customers
+pei-silver --env=dev --layer=silver --source_name=orders
+pei-silver --env=dev --layer=silver --source_name=products
+pei-silver --env=dev --layer=silver --source_name=order_info
+
+# Gold Aggregation & SQL Analytics
+pei-gold --env=dev --layer=gold --source_name=agg_profit
+pei-sql-analytics --env=dev --layer=gold --source_name=profit_analytics
 ```
 
 ---
 
 ## Databricks Asset Bundle Deployment (`dev` / `qa` / `prod`)
 
-### 1. Validate Bundle Configuration
+### Manual CLI Deployment
 ```bash
-databricks bundle validate --strict -t dev
-databricks bundle validate --strict -t qa
-databricks bundle validate --strict -t prod
-```
-
-### 2. Deploy Wheel & Resources per Environment
-```bash
-# Development (default target, schedule PAUSED, catalog=pei_dev)
+# Validate & deploy for a target environment (dev, qa, or prod)
+databricks bundle validate -t dev
 databricks bundle deploy -t dev
 
-# QA (catalog=pei_qa, fail_on_error=true)
-databricks bundle deploy -t qa
-
-# Production (mode=production, schedule UNPAUSED, catalog=pei_prod)
-databricks bundle deploy -t prod
-```
-
-### 3. Upload Raw Files to the Target Unity Catalog Volume & Run the Job
-```bash
-databricks fs cp Orders.json   dbfs:/Volumes/pei_dev/bronze/raw_landing/Orders.json
-databricks fs cp Customer.xlsx dbfs:/Volumes/pei_dev/bronze/raw_landing/Customer.xlsx
-databricks fs cp Products.csv  dbfs:/Volumes/pei_dev/bronze/raw_landing/Products.csv
-
+# Run the deployed Lakeflow ETL job
 databricks bundle run pei_ecommerce_etl_job -t dev
 ```
 
----
-
-## Assumptions & Notes
-
-- **Primary Keys**: `row_id` uniquely identifies order line items in `Orders.json`; `customer_id` uniquely identifies customers; `product_id` uniquely identifies products after deterministic deduplication.
-- **Profit Rounding**: `profit` is rounded to 2 decimal places in `silver.enriched_orders` and in all downstream Gold aggregations (`agg_profit` and SQL reports), configurable via `transformations.profit_decimal_places`.
-- **Unmatched Products & Null Customer Names**: Preserved via `LEFT JOIN` with `Unknown` fallback (configurable via `transformations.unknown_placeholder`) and tracked with `has_product_match` / `is_customer_name_missing` flags to prevent silent revenue/profit leakage.
-- **Unity Catalog**: Target catalogs (`pei_dev`, `pei_qa`, `pei_prod`) are expected to exist in Unity Catalog; schemas (`bronze`, `silver`, `gold`) and managed Volumes (`raw_landing`, `quarantine`) are declared in [resources/pei_unity_catalog.schema.yml](resources/pei_unity_catalog.schema.yml).
+### GitHub Actions CI/CD (`.github/workflows/ci-cd.yml`)
+- **On `pull_request` / `push` to `main`**: Runs all PySpark unit tests and verifies `uv build --wheel`.
+- **On `push` to `main` or manual `workflow_dispatch`**: Validates and deploys the Databricks Asset Bundle to the selected target (`dev`, `qa`, or `prod`), with an optional checkbox to trigger `pei_ecommerce_etl_job`.
+- **Required GitHub Secrets**: `DATABRICKS_HOST` and `DATABRICKS_TOKEN` (configured at the Repository or Environment level).
